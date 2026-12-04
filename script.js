@@ -3976,6 +3976,7 @@ async function tryGiftMode() {
   try {
     const gift = await GiftStore.getGift(slug);
     if (!gift) { showGiftScreen("This gift isn't here", "We couldn't find a gift with this link — it may have been deleted after its free trial ended.", true); return true; }
+    if (gift.paid && gift.expiresAt && new Date(gift.expiresAt).getTime() < Date.now()) { showGiftScreen('This gift has ended', 'Its plan has ended and the page is offline.', true); return true; }
     if (!gift.paid && GiftStore.isExpired(gift.createdAt)) { showGiftScreen('This gift has expired', `Its ${GiftStore.trialDays}-day free trial ended. You can create a new one any time.`, true); return true; }
     const owner = gift.owner && !preview;
     let full;

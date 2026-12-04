@@ -295,7 +295,7 @@
     if (!infoPromise) {
       infoPromise = fetch(`${CFG.WORKER_URL}/version`)
         .then((r) => (r.ok ? r.json() : { v: 1 }))
-        .then((d) => ({ v: Number(d && d.v) || 1, accounts: !!(d && d.accounts) }))
+        .then((d) => ({ v: Number(d && d.v) || 1, accounts: !!(d && d.accounts), payments: !!(d && d.payments) }))
         .catch(() => ({ v: 1, accounts: false }));
     }
     return infoPromise;
@@ -313,7 +313,7 @@
   // as local time, so turn it into a proper UTC ISO time once, here.
   const isoTime = (s) => (typeof s === 'string' && /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(s) ? `${s.replace(' ', 'T')}Z` : s);
   const mapGift = (d) => d && ({
-    slug: d.slug, name: d.name || '', message: d.message || '', createdAt: isoTime(d.created_at || d.createdAt), paid: !!d.paid,
+    slug: d.slug, name: d.name || '', message: d.message || '', createdAt: isoTime(d.created_at || d.createdAt), paid: !!d.paid, plan: d.plan || '', expiresAt: isoTime(d.expires_at || d.expiresAt || ''),
     locked: !!d.locked, owner: !!d.owner, hasPassword: !!(d.has_password || d.hasPassword), config: d.config || null, paidAt: isoTime(d.paid_at || ''),
   });
   const mapMedia = (list) => (list || []).map((r) => ({ id: r.id, url: r.url, type: r.type, createdAt: r.created_at || r.createdAt }));
@@ -400,6 +400,15 @@
     // Stripe webhook does that. This just re-fetches so the UI can pick up
     // the webhook's result after the user comes back from checkout.
     async markPaid(slug) { return this.getGift(slug); },
+    async createPayOrder(slug, plan) {
+      const { data } = await workerFetch(`/gifts/${encodeURIComponent(slug)}/pay/order`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ plan }) });
+      if (!data || !data.order_id) throw new Error('Could not start the payment — please try again.');
+      return data;
+    },
+    async verifyPay(slug, r) {
+      const { data } = await workerFetch(`/gifts/${encodeURIComponent(slug)}/pay/verify`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(r) });
+      return mapGift(data);
+    },
     async addMedia(slug, file) {
       file = mediaFile(file);
       const q = `filename=${encodeURIComponent(file.name)}`;
@@ -457,6 +466,8 @@
     listMedia: (...a) => backend.listMedia(...a),
     removeMedia: (...a) => backend.removeMedia(...a),
     markPaid: (...a) => backend.markPaid(...a),
+    createPayOrder: (...a) => (backend.createPayOrder ? backend.createPayOrder(...a) : Promise.reject(new Error('Payments need the cloud backend.'))),
+    verifyPay: (...a) => (backend.verifyPay ? backend.verifyPay(...a) : Promise.reject(new Error('Payments need the cloud backend.'))),
     listMyGifts: (...a) => backend.listMyGifts(...a),
     loadGift: (...a) => backend.loadGift(...a),
     unlockGift: (...a) => backend.unlockGift(...a),

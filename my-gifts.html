@@ -77,6 +77,7 @@
   </main>
   <script src="cloud-config.js"></script>
   <script src="gift-store.js"></script>
+  <script src="pay.js"></script>
   <script src="vendor/qrcode.min.js"></script>
   <script>
     const $ = (s, r = document) => r.querySelector(s);
@@ -97,14 +98,14 @@
       try { await navigator.clipboard.writeText(text); btn.textContent = 'Copied ✓'; } catch { btn.textContent = 'Select & copy above'; }
       setTimeout(() => { btn.textContent = label; }, 2000);
     };
-    let gifts = [];
+    let gifts = [], payOn = false; // payOn: the Worker has Razorpay keys, so the plan button is shown
     // The name on their page now (the creator may have corrected it there), else the one typed at the start.
     const nameOf = (g) => String((g.name && g.config && typeof g.config.name === 'string' && g.config.name.trim()) || g.name || '');
 
     function card(g) {
       const expired = !g.paid && GiftStore.isExpired(g.createdAt);
       const badges = [
-        g.paid ? '<span class="badge paid">Kept forever</span>' : `<span class="badge trial">${expired ? 'Trial expired' : 'Free trial · ' + esc(GiftStore.fmtLeft(g.createdAt))}</span>`,
+        g.paid ? '<span class="badge paid">' + (g.expiresAt ? (new Date(g.expiresAt) > Date.now() ? 'Plan ends ' + esc(new Date(g.expiresAt).toLocaleString()) : 'Plan ended') : 'Kept forever') + '</span>' : `<span class="badge trial">${expired ? 'Trial expired' : 'Free trial · ' + esc(GiftStore.fmtLeft(g.createdAt))}</span>`,
         g.hasPassword ? '<span class="badge warn">🔒 Has an old password</span>' : '<span class="badge lock">🔓 Opens with the link</span>',
       ].join('');
       const view = GiftStore.viewLinkFor(g.slug), name = nameOf(g);
@@ -114,6 +115,7 @@
         <div class="actions">
           <a class="primary needs-edit" href="${esc(view)}&amp;edit=1">✎ Customize their page</a>
           <a href="${esc(view)}&amp;preview=1" target="_blank" rel="noopener">👁 See it as them</a>
+          ${payOn ? `<button type="button" data-act="pay">💳 ${g.paid ? (g.expiresAt ? "Extend plan" : "Plan: unlimited") : "Choose a plan"}</button>` : ''}
           <button type="button" data-act="share">📤 Share link &amp; QR</button>
           ${g.hasPassword ? '<button type="button" data-act="remove-pw">🔓 Remove password</button>' : ''}
           <button type="button" data-act="copy-upload">＋ Friends' photo link</button>
@@ -134,6 +136,7 @@
       if (!g) return;
       const act = b.dataset.act, panel = $('[data-panel]', el);
       say(el, '', true);
+      if (act === 'pay') { if (g.paid && !g.expiresAt) return say(el, 'This page is already kept for ever.', true); return PremierePay.open({ ...g, name: nameOf(g) }, async () => { gifts = await GiftStore.listMyGifts(); paint(); }); }
       if (act === 'copy-upload') return copy(GiftStore.linkFor(g.slug), b, "＋ Friends' photo link");
       if (act === 'share') {
         panel.hidden = !panel.hidden;
@@ -172,7 +175,9 @@
     (async () => {
       try {
         // An older Worker can't save a customised page yet, so don't offer it.
-        GiftStore.info().then((i) => document.body.classList.toggle('old-worker', i.v === 1));
+        const i = await GiftStore.info();
+        document.body.classList.toggle('old-worker', i.v === 1);
+        payOn = !!i.payments;
         gifts = await GiftStore.listMyGifts();
         paint();
       } catch (e) {

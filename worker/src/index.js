@@ -21,7 +21,8 @@
    /me/gifts, scoped to the caller's own verified email.
    ===================================================================== */
 
-const API_VERSION = 3; // 3 = email + password accounts, password-free gift links
+const API_VERSION = 4; // 4 = Razorpay plans
+const PLANS = { '24h': { paise: 19900, ms: 86400000 }, '7d': { paise: 39900, ms: 7 * 86400000 }, unlimited: { paise: 59900, ms: 0 } }; // 3 = email + password accounts, password-free gift links
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE,OPTIONS',
@@ -226,7 +227,7 @@ async function ensureSchema(env) {
   const add = [
     ['pass_hash', "TEXT NOT NULL DEFAULT ''"], ['pass_salt', "TEXT NOT NULL DEFAULT ''"], ['pass_v', 'INTEGER NOT NULL DEFAULT 0'],
     ['config', "TEXT NOT NULL DEFAULT ''"], ['updated_at', "TEXT NOT NULL DEFAULT ''"],
-    ['pay_order_id', "TEXT NOT NULL DEFAULT ''"], ['pay_id', "TEXT NOT NULL DEFAULT ''"], ['paid_at', "TEXT NOT NULL DEFAULT ''"],
+    ['plan', "TEXT NOT NULL DEFAULT ''"], ['expires_at', "TEXT NOT NULL DEFAULT ''"], ['pay_order_id', "TEXT NOT NULL DEFAULT ''"], ['pay_id', "TEXT NOT NULL DEFAULT ''"], ['paid_at', "TEXT NOT NULL DEFAULT ''"],
   ];
   for (const [col, def] of add) if (!have.has(col)) await env.DB.prepare(`ALTER TABLE gifts ADD COLUMN ${col} ${def}`).run();
   schemaReady = true;
@@ -235,7 +236,7 @@ const getGiftRow = (env, slug) => env.DB.prepare('SELECT * FROM gifts WHERE slug
 const parseConfig = (s) => { try { return s ? JSON.parse(s) : null; } catch { return null; } };
 // What anyone with the link may see (enough for the sign-in screen) — never the creator's email.
 const publicView = (r) => ({
-  slug: r.slug, name: r.name, created_at: r.created_at, paid: !!r.paid, locked: !!r.pass_hash,
+  slug: r.slug, name: r.name, created_at: r.created_at, paid: !!r.paid, plan: r.plan || '', expires_at: r.expires_at || '', locked: !!r.pass_hash,
   ...(r.pass_hash ? {} : { message: r.message }),
 });
 // After the right password (or for the creator): the whole page.
@@ -267,6 +268,26 @@ const listMedia = async (env, slug) => (await env.DB
 async function markPaid(env, slug, payId) {
   await env.DB.prepare("UPDATE gifts SET paid = 1, pay_id = ?, paid_at = datetime('now') WHERE slug = ? AND paid = 0").bind(payId || '', slug).run();
 }
+/* ---------- Razorpay: a plan keeps the page online for 24 hours / 7 days / for ever ---------- */
+const rzpAuth = (env) => 'Basic ' + btoa(`${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`);
+const sqlTime = (ms) => new Date(ms).toISOString().slice(0, 19).replace('T', ' ');
+// Applies a paid plan once per payment (a second call for the same payment does nothing).
+async function applyPlan(env, slug, plan, payId, orderId) {
+  const p = PLANS[plan], row = await getGiftRow(env, slug);
+  if (!p || !row || (payId && row.pay_id === payId)) return;
+  let expires = '';
+  if (p.ms) {
+    const base = row.paid && row.expires_at ? Math.max(Date.now(), new Date(row.expires_at.replace(' ', 'T') + 'Z').getTime()) : Date.now();
+    expires = sqlTime(base + p.ms);
+  }
+  await env.DB.prepare("UPDATE gifts SET paid = 1, plan = ?, expires_at = ?, pay_id = ?, pay_order_id = ?, paid_at = datetime('now') WHERE slug = ?")
+    .bind(plan, expires, payId || '', orderId || '', slug).run();
+}
+async function rzpGet(env, path) {
+  const res = await fetch('https://api.razorpay.com/v1' + path, { headers: { Authorization: rzpAuth(env) } });
+  if (!res.ok) throw new Error('Razorpay could not confirm this payment.');
+  return res.json();
+}
 
 export default {
   async fetch(request, env) {
@@ -284,7 +305,7 @@ export default {
 
       // GET /version  -> what this Worker can do (the site adapts to an older Worker).
       if (route('GET', 'version')) {
-        return json({ v: API_VERSION, passwords: true, accounts: true });
+        return json({ v: API_VERSION, passwords: true, accounts: true, payments: !!(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET) });
       }
 
       // POST /auth/google  { credential }  -> verify a Google Sign-In ID token and
@@ -482,6 +503,47 @@ export default {
         return json({ url: `${env.R2_PUBLIC_URL}/${key}`, path: key, type: contentType }, 201);
       }
 
+      // POST /gifts/:slug/pay/order  { plan }  -> a Razorpay order for that plan (creator only).
+      if (M === 'POST' && parts.length === 4 && parts[0] === 'gifts' && parts[2] === 'pay' && parts[3] === 'order') {
+        if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) return bad('Payments are not switched on yet.', 503);
+        const { error, row } = await requireOwner(request, env, parts[1]);
+        if (error) return error;
+        const body = await readJsonBody(request);
+        const plan = PLANS[body.plan] ? body.plan : '';
+        if (!plan) return bad('choose a plan');
+        const res = await fetch('https://api.razorpay.com/v1/orders', {
+          method: 'POST', headers: { Authorization: rzpAuth(env), 'Content-Type': 'application/json' },
+          body: JSON.stringify({ amount: PLANS[plan].paise, currency: 'INR', receipt: `${row.slug}-${Date.now()}`.slice(0, 40), notes: { slug: row.slug, plan } }),
+        });
+        const order = await res.json().catch(() => null);
+        if (!res.ok || !order || !order.id) return bad('Could not start the payment — please try again.', 502);
+        return json({ order_id: order.id, key_id: env.RAZORPAY_KEY_ID, amount: order.amount, currency: order.currency, plan });
+      }
+
+      // POST /gifts/:slug/pay/verify  { razorpay_order_id, razorpay_payment_id, razorpay_signature }
+      if (M === 'POST' && parts.length === 4 && parts[0] === 'gifts' && parts[2] === 'pay' && parts[3] === 'verify') {
+        if (!env.RAZORPAY_KEY_SECRET) return bad('Payments are not switched on yet.', 503);
+        const { error, row } = await requireOwner(request, env, parts[1]);
+        if (error) return error;
+        const b = await readJsonBody(request);
+        const orderId = String(b.razorpay_order_id || ''), payId = String(b.razorpay_payment_id || '');
+        if (!safeEqual(await hmacHex(env.RAZORPAY_KEY_SECRET, `${orderId}|${payId}`), String(b.razorpay_signature || ''))) return bad('payment could not be verified', 400);
+        const order = await rzpGet(env, `/orders/${encodeURIComponent(orderId)}`);
+        if (!order.notes || order.notes.slug !== row.slug || order.status !== 'paid') return bad('this payment does not match the gift', 400);
+        await applyPlan(env, row.slug, order.notes.plan, payId, orderId);
+        return json(ownerView(await getGiftRow(env, row.slug)));
+      }
+
+      // POST /razorpay/webhook  -> backup for a customer who closes the tab right after paying.
+      if (route('POST', 'razorpay', 'webhook')) {
+        const rawBody = await request.text();
+        if (!env.RAZORPAY_WEBHOOK_SECRET || !safeEqual(await hmacHex(env.RAZORPAY_WEBHOOK_SECRET, rawBody), request.headers.get('X-Razorpay-Signature'))) return bad('invalid signature', 400);
+        const event = JSON.parse(rawBody);
+        const pay = event.payload && event.payload.payment && event.payload.payment.entity;
+        if (event.event === 'payment.captured' && pay && pay.notes && pay.notes.slug) await applyPlan(env, String(pay.notes.slug), String(pay.notes.plan || ''), pay.id, pay.order_id);
+        return json({ received: true });
+      }
+
       // POST /stripe/webhook  -> kept for sites still using a Stripe Payment Link.
       if (route('POST', 'stripe', 'webhook')) {
         const rawBody = await request.text();
@@ -511,6 +573,15 @@ export default {
     const cutoff = new Date(Date.now() - days * 86400000).toISOString().slice(0, 19).replace('T', ' ');
     const { results: expired } = await env.DB.prepare('SELECT slug FROM gifts WHERE paid = 0 AND created_at < ?').bind(cutoff).all();
     for (const gift of expired || []) {
+      const { results: media } = await env.DB.prepare('SELECT path FROM gift_media WHERE slug = ?').bind(gift.slug).all();
+      for (const m of media || []) await env.GIFT_MEDIA.delete(m.path).catch(() => {});
+      const listed = await env.GIFT_MEDIA.list({ prefix: `${gift.slug}/site/` }).catch(() => null);
+      for (const obj of (listed && listed.objects) || []) await env.GIFT_MEDIA.delete(obj.key).catch(() => {});
+      await env.DB.prepare('DELETE FROM gift_media WHERE slug = ?').bind(gift.slug).run();
+      await env.DB.prepare('DELETE FROM gifts WHERE slug = ?').bind(gift.slug).run();
+    }
+    const { results: ended } = await env.DB.prepare("SELECT slug FROM gifts WHERE paid = 1 AND expires_at != '' AND expires_at < ?").bind(sqlTime(Date.now())).all();
+    for (const gift of ended || []) {
       const { results: media } = await env.DB.prepare('SELECT path FROM gift_media WHERE slug = ?').bind(gift.slug).all();
       for (const m of media || []) await env.GIFT_MEDIA.delete(m.path).catch(() => {});
       const listed = await env.GIFT_MEDIA.list({ prefix: `${gift.slug}/site/` }).catch(() => null);
