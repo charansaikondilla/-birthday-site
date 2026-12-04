@@ -70,21 +70,20 @@
     sent: 'Happy birthday, my love ♥ press play',
     cardSub: 'premiere · tap to play ▶',
     reply: 'wait… you made this?? 😭❤️',
-    whoTitle: 'Who’s watching?',
-    profiles: ['{name}', 'You', 'Us', 'Besties'],
-    navLinks: ['Home', 'Our Story', 'Trips', 'My List'],
-    series: 'SERIES',
     title: 'Happy Birthday',
-    match: '99% Match',
-    year: '2026',
-    seasons: '1 Season of Us',
-    rowTitle: 'Our Special Moments',
-    playLabel: 'Play',
-    moreLabel: 'More Info',
-    episode: 'E1 · The day we met',
+    /* Scenes 4–6 show the birthday page itself. They are built from REAL screenshots
+       of netflix.html (assets/landing/), so the film always looks like the real page.
+       Only the name is live: it is typed over the picture in the page's own font. */
+    introLogo: 'n',            // 'n' = the birthday page's own logo intro · 'p' = the Premiere "P" sting
+    plates: {
+      profiles: 'assets/landing/real-profiles.webp',   // "Who's watching?"
+      home: 'assets/landing/film-home.webp',           // home screen, photographed without its title
+      player: ['assets/landing/film-player-1.webp', 'assets/landing/film-player-2.webp'],
+    },
     original: 'ORIGINAL',
     creditsTitle: 'Happy Birthday,',
-    credits: ['Starring {name}', 'Written & directed by someone who loves you'],
+    creditsLines: ['Thank you for every single moment.', 'Here’s to another year of memories together.'],
+    creditRows: [['Starring', '{name}'], ['Produced by', 'Everyone who loves you']],
     endLine: 'Make theirs in two minutes.',
     endCta: 'Create a gift',
     hero: 'assets/netflix/slide-7.jpg',
@@ -93,8 +92,6 @@
       'assets/netflix/slide-2.jpg', 'assets/netflix/slide-7.jpg', 'assets/netflix/slide-4.jpg', 'assets/netflix/slide-6.jpg',
       'assets/netflix/slide-1.jpg', 'assets/netflix/slide-9.jpg', 'assets/netflix/moment-1.jpg', 'assets/netflix/slide-5.jpg',
     ],
-    player: ['assets/netflix/slide-7.jpg', 'assets/netflix/slide-2.jpg', 'assets/netflix/slide-4.jpg'],
-    profileImages: ['assets/netflix/profile-1.jpg', 'assets/netflix/profile-2.jpg', 'assets/netflix/profile-3.jpg', 'assets/netflix/profile-4.jpg'],
   };
 
   /* ---------------- helpers ---------------- */
@@ -129,11 +126,12 @@
     const cap = i => `<div class="f-cap"><b>0${i + 1}</b><span>${esc(pick(c.chapters, i))}</span></div>`;
     const mark = `<span class="f-mark">${esc(c.mark)}</span>`;
     const images = list(c.images, DEFAULTS.images);
-    const player = list(c.player, DEFAULTS.player);
-    const profileImages = list(c.profileImages, DEFAULTS.profileImages);
-    const profiles = list(c.profiles, DEFAULTS.profiles).slice(0, 4);
-    const credits = list(c.credits, DEFAULTS.credits).slice(0, 3);
-    const nav = list(c.navLinks, DEFAULTS.navLinks).slice(0, 4);
+    const plates = Object.assign({}, DEFAULTS.plates, c.plates);
+    const playerPlates = list(plates.player, DEFAULTS.plates.player).slice(0, 3);
+    const creditsLines = list(c.creditsLines, DEFAULTS.creditsLines).slice(0, 2);
+    const creditRows = list(c.creditRows, DEFAULTS.creditRows).slice(0, 3);
+    const plate = src => img(src, 'f-plate');
+    const nMini = '<span class="f-n"><i></i><i></i><i></i></span>';
 
     const create = `
       <section class="sc sc-create">
@@ -210,63 +208,60 @@
     const rayColors = ['#e50914', '#ff6f91', '#b1060f', 'var(--fa)', '#ff3d3d', '#7a0a12', '#ffb3c1'];
     const rays = Array.from({ length: 14 }, (_, k) =>
       `<i style="--k:${k};--x:${Math.round((k - 6.5) * 64)}px;--c:${rayColors[k % rayColors.length]}"></i>`).join('');
-    const intro = `
-      <section class="sc sc-intro">
-        <div class="in-logo"><svg viewBox="0 0 120 170" aria-hidden="true">
+    // The birthday page's own intro: its logo builds, then bursts into ribbons of colour
+    // (same shapes, colours and timing idea as netflix.html). The "random" ribbons use a
+    // fixed seed so every visit — and the MP4 export — draws exactly the same picture.
+    let seed = 11;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const ribbonColors = ['#ff2a2a', '#e50914', '#ff7a1a', '#ffd23f', '#fff1c2', '#ff4fa3', '#c81cff', '#2f6bff', '#00c2ff', '#7fffd4', '#ffffff', '#ff0055'];
+    const ribbons = Array.from({ length: 190 }, () =>
+      `<i style="--c:${ribbonColors[Math.floor(rnd() * ribbonColors.length)]};width:${(0.77 + rnd() * 6.72).toFixed(2)}px;opacity:${(0.55 + rnd() * 0.45).toFixed(2)}"></i>`).join('');
+    const logo = String(c.introLogo).toLowerCase() === 'p'
+      ? `<div class="in-logo"><svg viewBox="0 0 120 170" aria-hidden="true">
           <rect class="in-stem" x="8" y="8" width="30" height="154"/>
           <path class="in-bowl" d="M23 23H64a38 38 0 0 1 0 76H23" pathLength="1"/>
         </svg></div>
         <div class="in-rays">${rays}</div>
-        <div class="in-flash"></div>
-        <div class="in-prof">
-          <h4>${esc(c.whoTitle)}</h4>
-          <div class="in-grid">
-            ${profiles.map((p, i) => `<div class="in-p" style="--i:${i}"><div class="in-img">${img(pick(profileImages, i))}</div><span>${fmt(p)}</span></div>`).join('')}
-          </div>
-        </div>
+        <div class="in-flash"></div>`
+      : `<div class="in-n"><span class="n-l"></span><span class="n-d"></span><span class="n-r"></span></div>
+        <div class="in-ribbons">${ribbons}</div>`;
+    const intro = `
+      <section class="sc sc-intro">
+        ${logo}
+        <div class="in-prof">${plate(plates.profiles)}<i class="in-pick"></i></div>
         ${cap(3)}
         <i class="f-rip"></i>
         <div class="f-cur">${CURSOR}</div>
       </section>`;
 
+    // Home: a real screenshot of the page; the title is typed over it, like the page does.
     const home = `
       <section class="sc sc-home">
         <div class="hm-bg">${img(c.hero)}</div>
-        <div class="hm-shade"></div>
-        <div class="hm-nav">${mark}${nav.map(n => `<span>${esc(n)}</span>`).join('')}<span class="hm-av">${img(pick(profileImages, 0))}</span></div>
+        ${plate(plates.home)}
+        <p class="hm-title">
+          <span class="hm-t1"><span data-ref="hmT1"></span><i class="hm-caret" data-ref="hmC1"></i></span>
+          <span class="hm-t2"><span data-ref="hmName"></span><i class="hm-caret" data-ref="hmC2"></i></span>
+        </p>
         ${cap(4)}
-        <div class="hm-copy">
-          <p class="hm-series">${mark}${esc(c.series)}</p>
-          <p class="hm-title">${esc(c.title)}</p>
-          <p class="hm-name" data-ref="hmName"></p>
-          <p class="hm-facts"><span class="m">${esc(c.match)}</span><span>${esc(c.year)}</span><span class="b">HD</span><span>${esc(c.seasons)}</span></p>
-          <p class="hm-desc">${esc(c.note)}</p>
-          <div class="hm-btns"><span class="hm-play">▶&nbsp; ${esc(c.playLabel)}</span><span class="hm-more">ⓘ&nbsp; ${esc(c.moreLabel)}</span></div>
-        </div>
-        <div class="hm-row">
-          <p>${esc(c.rowTitle)}</p>
-          <div class="hm-thumbs">${[2, 0, 3, 5, 6, 7].map((n, i) => `<div style="--i:${i}">${img(pick(images, n))}${i === 1 ? '<em><i></i></em>' : ''}</div>`).join('')}</div>
-        </div>
         <i class="f-rip"></i>
         <div class="f-cur">${CURSOR}</div>
         <div class="hm-wipe"></div>
       </section>`;
 
+    // Finale: real screenshots of the slideshow player, then the page's end credits.
     const finale = `
       <section class="sc sc-finale">
-        <div class="fi-slides">${player.slice(0, 3).map((src, i) => `<div class="fi-slide" style="--d:${(i * 0.95).toFixed(2)}s">${img(src)}</div>`).join('')}</div>
-        <div class="fi-ui">
-          <div class="fi-top"><span class="fi-back">←</span><span class="fi-title"><b>${esc(c.title)}, <span data-n></span></b> &nbsp;${esc(c.episode)}</span></div>
-          <div class="fi-bar"><i></i></div>
-          <span class="fi-time">24:05</span>
-        </div>
+        <div class="fi-slides">${playerPlates.map((src, i) => `<div class="fi-slide" style="--d:${(i * 1.35).toFixed(2)}s">${img(src)}</div>`).join('')}</div>
+        <p class="fi-now">${esc(c.title)} <span data-n></span></p>
         <div class="fi-black"></div>
         <div class="fi-credits">
-          <p class="fi-badge">${mark}${esc(c.original)}</p>
-          <p class="fi-head">${esc(c.creditsTitle)}<em><span data-n></span> ♥</em></p>
-          <div class="fi-lines">${credits.map((l, i) => `<p style="--i:${i}">${fmt(l)}</p>`).join('')}</div>
+          <p class="fi-badge">${nMini}${esc(c.original)}</p>
+          <p class="fi-head">${esc(c.creditsTitle)} <span data-n></span></p>
+          <div class="fi-lines">${creditsLines.map(l => `<p>${fmt(l)}</p>`).join('')}</div>
+          <i class="fi-rule"></i>
+          <div class="fi-rows">${creditRows.map((row, i) => `<p style="--i:${i}"><small>${esc(row[0])}</small><b>${fmt(row[1])}</b></p>`).join('')}</div>
         </div>
-        ${hearts([[110, 3.2, 3, 22], [230, 3.7, 2.6, 14], [330, 4.4, 3, 18, '✦'], [640, 3.4, 2.8, 16], [760, 3.9, 3.1, 24], [860, 4.6, 2.5, 14, '✦'], [180, 5.1, 2.6, 16], [700, 5.4, 2.4, 18]])}
         <div class="fi-end">
           <p class="fi-brand">${esc(c.brand)}<i>.</i></p>
           <p class="fi-line">${esc(c.endLine)}</p>
@@ -299,8 +294,15 @@
       for (let i = 0; i < 8; i++) if (l >= 1.45 + i * 0.28) n++;
       setText(r.count, String(n));
     },
+    // The title types itself letter by letter, exactly like the real page does.
     home(l, r, st) {
-      setText(r.hmName, typed(st.name, l, 0.9, 11));
+      const cps = 13, a = 0.45;
+      const mid = a + chars(st.title).length / cps + 0.12;
+      const end = mid + chars(st.name).length / cps;
+      setText(r.hmT1, typed(st.title, l, a, cps));
+      setText(r.hmName, typed(st.name, l, mid, cps));
+      setOpacity(r.hmC1, l >= a && l < mid ? 1 : 0);
+      setOpacity(r.hmC2, l >= mid && l < end ? 1 : 0);
     },
   };
 
@@ -326,7 +328,7 @@
     const driven = typeof Element !== 'undefined' && typeof Element.prototype.getAnimations === 'function';
     film.classList.toggle('is-driven', driven);
 
-    const st = { name: '', note: '' };
+    const st = { name: '', note: '', title: '' };
     let content = {};
     let t = 0, cur = -1, anims = [], sceneEls = [], refs = {};
     let playing = false, last = null, raf = 0;
@@ -472,6 +474,7 @@
     const setContent = (next = {}) => {
       content = Object.assign({}, DEFAULTS, next);
       st.note = content.note;
+      st.title = content.title;
       film.innerHTML = build(content);
       sceneEls = [...film.querySelectorAll('.sc')];
       refs = {};
@@ -490,7 +493,7 @@
     const ready = () => {
       const fontLoads = [];
       if (document.fonts && document.fonts.load) {
-        ['700 64px Caveat', '400 40px "Playfair Display"', 'italic 400 40px "Playfair Display"', '400 14px "DM Sans"', '700 14px "DM Sans"']
+        ['700 64px Caveat', '400 40px "Playfair Display"', 'italic 400 40px "Playfair Display"', '400 14px "DM Sans"', '700 14px "DM Sans"', '500 15px Montserrat', '600 13px Montserrat', '700 9px Montserrat']
           .forEach(f => fontLoads.push(document.fonts.load(f).catch(() => {})));
       }
       const imgs = [...film.querySelectorAll('img')].map(im =>

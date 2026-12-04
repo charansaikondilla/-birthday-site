@@ -19,6 +19,7 @@
   --f-serif: "Playfair Display", Georgia, serif;
   --f-sans: "DM Sans", "Segoe UI", system-ui, sans-serif;
   --f-hand: "Caveat", "Segoe Script", cursive;
+  --f-mont: Montserrat, "DM Sans", "Segoe UI", Arial, sans-serif;   /* the birthday page's own text font */
   position: absolute; top: 0; left: 0;
   width: 960px; height: 540px;
   overflow: hidden;
@@ -228,13 +229,21 @@
 .in-rays { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
 .in-rays i { flex: none; width: 16px; height: 540px; margin: 0 -2px; background: var(--c); opacity: 0; }
 .in-flash { position: absolute; inset: 0; opacity: 0; background: radial-gradient(circle at 50% 50%, rgba(255,226,226,.9), rgba(229,9,20,.35) 30%, transparent 65%); }
+/* The birthday page's own logo intro (same shapes, colours and easing as netflix.html,
+   drawn at the film's 960-wide scale). Used unless the content says introLogo: 'p'. */
+.in-n { position: absolute; top: 50%; left: 50%; width: 97.5px; height: 177.3px; margin: -88.6px 0 0 -48.75px; filter: drop-shadow(0 0 14px rgba(229,9,20,.25)); }
+.in-n span { position: absolute; inset: 0; }
+.in-n .n-l, .in-n .n-r { width: 30%; background: var(--red); transform: scaleY(0); transform-origin: bottom; }
+.in-n .n-r { right: 0; left: auto; transform-origin: top; }
+.in-n .n-d { background: linear-gradient(100deg, #c30a12 0%, #b1060f 45%, #8e050c 100%); clip-path: polygon(0 0, 30% 0, 100% 100%, 70% 100%); opacity: 0; }
+.in-ribbons { position: absolute; inset: 0; display: flex; align-items: stretch; justify-content: center; gap: 1px; opacity: 0; transform: scaleX(.08); }
+.in-ribbons i { display: block; flex: none; height: 100%; background: linear-gradient(180deg, transparent 0%, var(--c) 12%, var(--c) 88%, transparent 100%); }
+
+/* "Who's watching?" is a real screenshot of the page; the white frame is the page's own hover state. */
+.f-plate { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .in-prof { position: absolute; inset: 0; }
-.in-prof h4 { position: absolute; top: 120px; right: 0; left: 0; font-size: 34px; font-weight: 500; text-align: center; opacity: 0; }
-.in-grid { position: absolute; top: 200px; left: 209px; display: flex; gap: 34px; }
-.in-p { width: 110px; text-align: center; opacity: 0; }
-.in-img { width: 110px; height: 110px; overflow: hidden; border: 3px solid transparent; border-radius: 10px; }
-.in-img img { width: 100%; height: 100%; object-fit: cover; }
-.in-p span { display: block; margin-top: 10px; overflow: hidden; color: #a9a9a9; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.in-prof .f-plate { opacity: 0; }
+.in-pick { position: absolute; top: 217.6px; left: 217.5px; width: 97.5px; height: 97.5px; border: 2.25px solid #fff; border-radius: 2.25px; opacity: 0; }
 .sc-intro .f-cap { opacity: 0; }
 
 .is-on .in-logo { animation: in-logo 2.2s cubic-bezier(.6,0,.4,1) both; }
@@ -242,13 +251,16 @@
 .is-on .in-bowl { animation: in-draw .6s cubic-bezier(.4,0,.2,1) .65s both; }
 .is-on .in-rays i { animation: in-ray .9s cubic-bezier(.2,.7,.2,1) calc(1.55s + var(--k) * .02s) both; }
 .is-on .in-flash { animation: in-flash .7s ease 1.75s both; }
+.is-on .in-n .n-l { animation: in-grow .32s cubic-bezier(.2,.7,.2,1) .2s both; }
+.is-on .in-n .n-d { animation: in-diag .38s cubic-bezier(.2,.7,.2,1) .46s both; }
+.is-on .in-n .n-r { animation: in-grow .32s cubic-bezier(.2,.7,.2,1) .75s both; }
+.is-on .in-n { animation: in-stretch .55s cubic-bezier(.6,0,.9,.4) 1.35s forwards; }
+.is-on .in-ribbons { animation: in-ribbons 1.15s cubic-bezier(.15,.6,.25,1) 1.55s both; }
 .is-on .in-prof { animation: in-out .5s ease 4.1s forwards; }
-.is-on .in-prof h4 { animation: f-in .5s ease 2.25s both; }
-.is-on .in-p { animation: f-in .5s ease calc(2.35s + var(--i) * .08s) both; }
-.is-on .in-p:first-child .in-img { animation: in-pick .35s ease 3.65s both; }
-.is-on .in-p:first-child span { animation: in-pick-t .35s ease 3.65s both; }
-.sc-intro.is-on .f-cap { animation: f-down .5s cubic-bezier(.2,.8,.2,1) 2.3s both; }
-.sc-intro .f-rip { left: 264px; top: 255px; }
+.is-on .in-prof .f-plate { animation: f-fade .45s ease 2.55s both; }
+.is-on .in-pick { animation: f-fade .2s ease 3.62s both; }
+.sc-intro.is-on .f-cap { animation: f-down .5s cubic-bezier(.2,.8,.2,1) 2.75s both; }
+.sc-intro .f-rip { left: 266px; top: 268px; }
 .sc-intro.is-on .f-rip { animation: f-rip .6s ease-out 3.65s both; }
 .sc-intro.is-on .f-cur { animation: cur-intro 4.6s linear both; }
 @keyframes in-logo { 0% { opacity: 1; transform: scale(.9); } 60% { opacity: 1; transform: scale(1); } 74% { opacity: 1; transform: scale(1.05); } 100% { opacity: 0; transform: scale(9); } }
@@ -256,17 +268,18 @@
 @keyframes in-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes in-ray { 0% { opacity: 0; transform: translateX(0) scaleX(.2); } 25% { opacity: .95; } 100% { opacity: 0; transform: translateX(var(--x)) scaleX(1.8); } }
 @keyframes in-flash { 0% { opacity: 0; } 35% { opacity: 1; } 100% { opacity: 0; } }
-@keyframes in-pick { to { border-color: #fff; transform: scale(1.08); } }
-@keyframes in-pick-t { to { color: #fff; } }
+@keyframes in-diag { from { opacity: 1; clip-path: polygon(0 0, 30% 0, 30% 0, 0 0); } to { opacity: 1; clip-path: polygon(0 0, 30% 0, 100% 100%, 70% 100%); } }
+@keyframes in-stretch { 40% { transform: scaleY(1.6); filter: blur(0); opacity: 1; } 100% { transform: scaleY(9) scaleX(.55); filter: blur(4px); opacity: 0; } }
+@keyframes in-ribbons { 0% { opacity: 0; transform: scaleX(.08); } 15% { opacity: 1; } 60% { opacity: 1; transform: scaleX(1.02); } 100% { opacity: 0; transform: scaleX(1.25) scaleY(1.15); } }
 @keyframes in-out { to { opacity: 0; transform: scale(1.25); } }
 @keyframes cur-intro {
   0%, 62% { opacity: 0; transform: translate(720px, 440px); }
   65% { opacity: 1; transform: translate(700px, 428px); animation-timing-function: cubic-bezier(.3,.6,.25,1); }
-  78% { transform: translate(264px, 255px); }
-  80% { transform: translate(264px, 255px) scale(.86); }
-  83% { transform: translate(264px, 255px) scale(1); }
-  88% { opacity: 1; transform: translate(264px, 255px); }
-  94%, 100% { opacity: 0; transform: translate(280px, 270px); }
+  78% { transform: translate(266px, 268px); }
+  80% { transform: translate(266px, 268px) scale(.86); }
+  83% { transform: translate(266px, 268px) scale(1); }
+  88% { opacity: 1; transform: translate(266px, 268px); }
+  94%, 100% { opacity: 0; transform: translate(282px, 283px); }
 }
 
 /* =====================================================================
@@ -275,56 +288,27 @@
 .sc-home { background: #000; }
 .hm-bg { position: absolute; inset: 0; overflow: hidden; }
 .hm-bg img { width: 100%; height: 100%; object-fit: cover; }
-.hm-shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(0,0,0,.9) 0, rgba(0,0,0,.6) 36%, rgba(0,0,0,.08) 70%), linear-gradient(0deg, #000 0, rgba(0,0,0,.65) 22%, transparent 46%); }
-.hm-nav { position: absolute; top: 0; right: 0; left: 0; display: flex; align-items: center; gap: 20px; height: 52px; padding: 0 32px; background: linear-gradient(180deg, rgba(0,0,0,.8), transparent); color: #ddd; font-size: 12px; }
-.hm-nav .f-mark { margin-right: 8px; font-size: 26px; }
-.hm-nav > span:nth-child(2) { color: #fff; font-weight: 700; }
-.hm-av { width: 26px; height: 26px; margin-left: auto; overflow: hidden; border-radius: 4px; }
-.hm-av img { width: 100%; height: 100%; object-fit: cover; }
-.sc-home .f-cap { top: 64px; }
-.hm-copy { position: absolute; top: 118px; left: 40px; width: 540px; }
-.hm-series { display: flex; align-items: center; gap: 7px; height: 20px; color: #ddd; font-size: 11px; font-weight: 700; letter-spacing: .32em; }
-.hm-series .f-mark { font-size: 20px; }
-.hm-title { margin-top: 8px; font-family: var(--f-serif); font-size: 48px; line-height: 1; letter-spacing: -.02em; text-shadow: 0 4px 20px rgba(0,0,0,.5); text-transform: uppercase; }
-.hm-name { height: 70px; margin-top: 2px; overflow: hidden; color: var(--fal); font-family: var(--f-hand); font-size: min(68px, calc(1150px / var(--nl))); font-weight: 700; line-height: 70px; text-shadow: 0 4px 18px rgba(0,0,0,.6); white-space: nowrap; }
-.hm-facts { display: flex; align-items: center; gap: 10px; margin-top: 6px; color: #ddd; font-size: 12px; font-weight: 600; line-height: 16px; }
-.hm-facts .m { color: #46d369; }
-.hm-facts .b { padding: 0 5px; border: 1px solid rgba(255,255,255,.5); border-radius: 3px; font-size: 10px; }
-.hm-desc { display: -webkit-box; max-width: 420px; height: 39px; margin-top: 10px; overflow: hidden; color: #e6e6e6; font-size: 13px; line-height: 19.5px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.hm-btns { display: flex; gap: 10px; margin-top: 14px; }
-.hm-play, .hm-more { display: flex; align-items: center; height: 38px; padding: 0 20px; border-radius: 5px; font-size: 14px; font-weight: 700; }
-.hm-play { background: #fff; color: #000; }
-.hm-more { background: rgba(109,109,110,.7); }
-.hm-row { position: absolute; top: 410px; right: 0; left: 40px; }
-.hm-row > p { margin-bottom: 8px; font-size: 14px; font-weight: 700; line-height: 16px; }
-.hm-thumbs { display: flex; gap: 8px; }
-.hm-thumbs > div { position: relative; flex: none; width: 160px; height: 90px; overflow: hidden; border-radius: 5px; }
-.hm-thumbs img { width: 100%; height: 100%; object-fit: cover; }
-.hm-thumbs em { position: absolute; right: 8px; bottom: 6px; left: 8px; height: 3px; background: rgba(255,255,255,.35); }
-.hm-thumbs em i { display: block; width: 62%; height: 100%; background: var(--red); }
+/* The whole screen is a real screenshot of netflix.html (photographed without its
+   title). The title is typed over it at the real spot, in the real font:
+   Caveat 700, uppercase — the page's own values × 0.75 (1280 → 960 wide). */
+.sc-home .f-cap { top: 58px; }
+.hm-title { position: absolute; z-index: 2; top: 129px; left: 38.4px; width: 384px; color: #fff; font-family: var(--f-hand); font-size: 51.84px; font-weight: 700; line-height: 49.25px; letter-spacing: .75px; text-shadow: 0 1.5px 9px rgba(0,0,0,.55), 0 .75px 1.5px rgba(0,0,0,.6); text-transform: uppercase; }
+.hm-t1, .hm-t2 { display: block; height: 49.25px; white-space: nowrap; }
+.hm-t2 { font-size: min(51.84px, calc(700px / var(--nl))); }   /* very long names get smaller instead of covering the page */
+.hm-caret { display: inline-block; width: 2.25px; height: .78em; margin-left: 3px; background: #fff; vertical-align: -.06em; opacity: 0; }
 .hm-wipe { position: absolute; z-index: 30; inset: 0; background: #000; opacity: 0; }
 
-.is-on .hm-bg img { animation: f-kb 6s ease-out both; }
-.is-on .hm-nav { animation: f-fade .5s ease .05s both; }
-.is-on .hm-series { animation: f-in .45s ease .3s both; }
-.is-on .hm-title { animation: f-in .5s ease .5s both; }
-.is-on .hm-facts { animation: f-in .45s ease 2s both; }
-.is-on .hm-desc { animation: f-in .45s ease 2.15s both; }
-.is-on .hm-btns { animation: f-in .45s ease 2.3s both; }
-.is-on .hm-play { animation: f-press .3s ease 4.1s both; }
-.is-on .hm-row > p { animation: f-in .4s ease 2.55s both; }
-.is-on .hm-thumbs > div { animation: f-slide .5s cubic-bezier(.2,.8,.2,1) calc(2.65s + var(--i) * .07s) both; }
 .is-on .hm-wipe { animation: f-fade .45s ease 4.65s both; }
-.sc-home .f-rip { left: 84px; top: 346px; }
+.sc-home .f-rip { left: 79px; top: 358px; }
 .sc-home.is-on .f-rip { animation: f-rip .6s ease-out 4.12s both; }
 .sc-home.is-on .f-cur { animation: cur-home 5.2s linear both; }
 @keyframes cur-home {
   0%, 60% { opacity: 0; transform: translate(660px, 300px); }
   63% { opacity: 1; transform: translate(640px, 300px); animation-timing-function: cubic-bezier(.3,.6,.25,1); }
-  77% { transform: translate(84px, 346px); }
-  79% { transform: translate(84px, 346px) scale(.86); }
-  82% { transform: translate(84px, 346px) scale(1); }
-  100% { opacity: 1; transform: translate(84px, 346px); }
+  77% { transform: translate(79px, 358px); }
+  79% { transform: translate(79px, 358px) scale(.86); }
+  82% { transform: translate(79px, 358px) scale(1); }
+  100% { opacity: 1; transform: translate(79px, 358px); }
 }
 
 /* =====================================================================
@@ -333,39 +317,49 @@
 .sc-finale { background: #000; }
 .fi-slide { position: absolute; inset: 0; overflow: hidden; opacity: 0; }
 .fi-slide img { width: 100%; height: 100%; object-fit: cover; }
-.fi-ui { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.65), transparent 22%, transparent 74%, rgba(0,0,0,.8)); }
-.fi-top { position: absolute; top: 18px; right: 28px; left: 28px; display: flex; align-items: center; gap: 16px; font-size: 13px; white-space: nowrap; }
-.fi-back { font-size: 20px; }
-.fi-title { overflow: hidden; color: #ccc; text-overflow: ellipsis; }
-.fi-title b { color: #fff; }
-.fi-bar { position: absolute; right: 96px; bottom: 32px; left: 28px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.3); }
-.fi-bar i { display: block; height: 100%; border-radius: 2px; background: var(--red); transform: scaleX(.08); transform-origin: left; }
-.fi-time { position: absolute; right: 28px; bottom: 26px; color: #ddd; font-size: 12px; }
-.fi-black { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at 50% 38%, #2c1416, #000 70%); }
-.fi-credits { position: absolute; top: 60px; right: 0; left: 0; display: flex; flex-direction: column; align-items: center; text-align: center; }
-.fi-badge { display: flex; align-items: center; gap: 8px; height: 22px; color: #ddd; font-size: 11px; font-weight: 700; letter-spacing: .32em; opacity: 0; }
-.fi-head { margin-top: 14px; font-family: var(--f-serif); font-size: 42px; line-height: 1.08; letter-spacing: -.03em; opacity: 0; }
-.fi-head em { display: block; max-width: 900px; overflow: hidden; color: var(--fal); font-size: min(60px, calc(1500px / var(--nl))); font-style: italic; text-overflow: ellipsis; white-space: nowrap; }
-.fi-lines { margin-top: 14px; color: #cdbfb2; font-size: 12.5px; letter-spacing: .1em; line-height: 1.9; text-transform: uppercase; }
-.fi-lines p { opacity: 0; }
+/* The player is real screenshots of netflix.html (photo + controls); only its title is live.
+   The credits use the page's own type: Caveat headline, Montserrat rows (its values × 0.75). */
+.fi-now { position: absolute; top: 14.4px; left: 43.5px; width: 835.5px; overflow: hidden; font-family: var(--f-mont); font-size: 15px; font-weight: 500; line-height: 18px; text-align: center; text-overflow: ellipsis; text-shadow: 0 .75px 4.5px rgba(0,0,0,.8); white-space: nowrap; opacity: 0; }
+.fi-black { position: absolute; inset: 0; opacity: 0; background: #000; }
+.fi-credits { position: absolute; top: 34px; right: 0; left: 0; display: flex; flex-direction: column; align-items: center; font-family: var(--f-mont); text-align: center; }
+.fi-badge { display: flex; align-items: center; gap: 7.5px; height: 14px; color: rgba(255,255,255,.5); font-size: 8.25px; font-weight: 700; letter-spacing: .12em; line-height: 14px; text-transform: uppercase; opacity: 0; }
+.f-n { position: relative; display: block; flex: none; width: 7.4px; height: 12.8px; }
+.f-n i { position: absolute; inset: 0; }
+.f-n i:nth-child(1), .f-n i:nth-child(2) { width: 32%; background: var(--red); }
+.f-n i:nth-child(2) { right: 0; left: auto; }
+.f-n i:nth-child(3) { background: #b1060f; clip-path: polygon(0 0, 32% 0, 100% 100%, 68% 100%); }
+.fi-head { max-width: 930px; margin-top: 9px; padding: 6px 18px 8px; overflow: hidden; font-family: var(--f-hand); font-size: min(66px, calc(2000px / (var(--nl) + 16))); font-weight: 700; line-height: 1; text-overflow: ellipsis; text-shadow: 0 1.5px 15px rgba(0,0,0,.6); white-space: nowrap; opacity: 0; }
+.fi-lines { margin-top: 2.5px; color: rgba(255,255,255,.85); font-size: 13.5px; font-weight: 500; line-height: 1.22; opacity: 0; }
+.fi-lines p { margin-bottom: 6px; }
+.fi-rule { display: block; width: 42px; height: 1px; margin: 13.5px 0 19.5px; background: rgba(255,255,255,.18); opacity: 0; }
+.fi-rows p { display: flex; flex-direction: column; align-items: center; gap: 2.25px; margin-bottom: 15px; opacity: 0; }
+.fi-rows small { color: rgba(255,255,255,.4); font-size: 7.5px; font-weight: 700; letter-spacing: .12em; line-height: 1.22; text-transform: uppercase; }
+.fi-rows b { color: rgba(255,255,255,.88); font-size: 12.75px; font-weight: 600; line-height: 1.22; }
 .fi-end { position: absolute; right: 0; bottom: 54px; left: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .fi-brand { font-family: var(--f-serif); font-size: 30px; letter-spacing: -.05em; line-height: 1; opacity: 0; }
 .fi-line { color: #cdbfb2; font-size: 14px; opacity: 0; }
 .fi-cta { margin-top: 4px; padding: 11px 22px; border-radius: 999px; background: var(--fal); color: #21160e; font-size: 14px; font-weight: 700; box-shadow: 0 10px 30px rgba(0,0,0,.45); opacity: 0; }
 
 .is-on .fi-slide { animation: f-fade .5s ease var(--d) both; }
-.is-on .fi-slide img { animation: f-kb 3.2s ease-out var(--d) both; }
-.is-on .fi-ui { animation: f-fade .4s ease .2s both; }
-.is-on .fi-bar i { animation: fi-prog 2.9s linear both; }
+.is-on .fi-now { animation: f-fade .4s ease .1s both; }
 .is-on .fi-black { animation: f-fade .5s ease 2.8s both; }
 .is-on .fi-badge { animation: f-in .5s ease 3.1s both; }
-.is-on .fi-head { animation: f-in .6s ease 3.3s both; }
-.is-on .fi-lines p { animation: f-in .5s ease calc(3.8s + var(--i) * .2s) both; }
+.is-on .fi-head { animation: f-in .6s ease 3.25s both; }
+.is-on .fi-lines { animation: f-in .5s ease 3.55s both; }
+.is-on .fi-rule { animation: f-fade .4s ease 3.8s both; }
+.is-on .fi-rows p { animation: f-in .5s ease calc(3.9s + var(--i) * .2s) both; }
 .is-on .fi-brand { animation: f-in .5s ease 4.9s both; }
 .is-on .fi-line { animation: f-in .5s ease 5.05s both; }
 .is-on .fi-cta { animation: f-pop .5s ease 5.25s both; }
+/* The chapter chip steps aside when the credits roll, so it never sits on the headline. */
 .sc-finale .f-cap { top: 52px; }
-@keyframes fi-prog { from { transform: scaleX(.08); } to { transform: scaleX(.62); } }
+.sc-finale.is-on .f-cap { animation: fi-cap 3.05s linear .15s both; }
+@keyframes fi-cap {
+  0% { opacity: 0; transform: translateY(-10px); animation-timing-function: cubic-bezier(.2,.8,.2,1); }
+  16% { opacity: 1; transform: none; }
+  88% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: none; }
+}
 
 /* =====================================================================
    PLAYER CONTROLS (outside the canvas, real buttons)

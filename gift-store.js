@@ -370,10 +370,14 @@
       Keys.set(slug, r.data.key, remember);
       return { gift: mapGift(r.data.gift), media: mapMedia(r.data.media) };
     },
-    async saveGiftConfig(slug, config) {
-      await workerFetch(`/gifts/${encodeURIComponent(slug)}/config`, {
+    // opts.signal lets the page stop a save that hangs (it then tries again when asked).
+    async saveGiftConfig(slug, config, opts = {}) {
+      const r = await workerFetch(`/gifts/${encodeURIComponent(slug)}/config`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ config }),
+        ...(opts.signal ? { signal: opts.signal } : {}),
       });
+      // A gift that is gone answers "not found" — that is not a save, so never report it as one.
+      if (r.notFound) throw new Error('This gift is not online any more, so the change could not be saved.');
       return true;
     },
     async setGiftPassword(slug, password) {
@@ -465,6 +469,10 @@
     // a password line is only added for an older gift that still has one.
     shareMessage(gift, password) {
       return `🎁 I made something special for you${gift.name ? ', ' + gift.name : ''} ❤️\n\nOpen it here: ${this.viewLinkFor(gift.slug)}${password ? `\nPassword: ${password}` : ''}\n\nTurn your sound on 🔊`;
+    },
+    // The message that asks friends and family to add their own photos (the upload link).
+    inviteMessage(gift) {
+      return `🎂 I’m making a birthday page${gift.name ? ' for ' + gift.name : ''}. Add your photos and videos here — no app or login needed:\n${this.linkFor(gift.slug)}`;
     },
     // Draws a QR code for `text` into `box` (vendor/qrcode.min.js). Returns false if it couldn't.
     drawQR(box, text, size = 200) {

@@ -187,7 +187,7 @@
       const link = GiftStore.linkFor(gift.slug);
       const view = GiftStore.viewLinkFor(gift.slug);
       $('#gc-link').value = link;
-      $('#gc-customize').href = view;
+      $('#gc-customize').href = `${view}&edit=1`; // straight to their page with editing on
       $('#gc-view').href = `${view}&preview=1`;
       $('#gc-upload-self').href = link;
       $('#gc-view-link').value = view;
@@ -257,6 +257,8 @@
       const btn = $('#gc-submit'), err = $('#gc-error');
       const name = $('#gc-name').value.trim(), message = $('#gc-message').value.trim();
       err.hidden = true;
+      // Their name is printed on the page ("Happy Birthday …"), so a gift cannot start without it.
+      if (!name) { err.textContent = 'Type their name first — it goes on the page.'; err.hidden = false; $('#gc-name').focus(); return; }
       btn.disabled = true; btn.textContent = 'Creating…';
       try {
         const gift = await GiftStore.createGift({ name, message });

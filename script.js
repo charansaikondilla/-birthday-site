@@ -1744,6 +1744,7 @@ function rerender() {
   $('#title-text').textContent = fullTitle();
   $('#title').classList.add('done');
   closeModal();
+  paintOwnerBar(); // the creator's bar shows the name that is on the page now
 }
 
 /* =====================================================================
@@ -1752,6 +1753,8 @@ function rerender() {
 const cz = $('#cz'), czBody = $('#cz-body'), czTabs = $('#cz-tabs'), czStatus = $('#cz-status');
 let draft = null, czTab = 'text';
 const pending = new Map(); // uploads chosen but not saved yet: id -> Blob
+let czSnap = ''; // the page as the panel opened it (or last saved it) — to notice unsaved changes
+const czChanged = () => !!draft && (pending.size > 0 || JSON.stringify(draft) !== czSnap);
 const uid = () => 'idb:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
 const getPath = (obj, path) => path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);
@@ -1781,7 +1784,8 @@ const cloudOn = () => typeof GiftStore !== 'undefined' && GiftStore.mode === 'cl
 function status(msg, kind = '') {
   czStatus.textContent = msg;
   czStatus.className = 'cz-status' + (kind ? ' is-' + kind : '');
-  if (msg) { clearTimeout(status.t); status.t = setTimeout(() => { czStatus.textContent = ''; czStatus.className = 'cz-status'; }, 4000); }
+  // a reason something was not saved stays long enough to read
+  if (msg) { clearTimeout(status.t); status.t = setTimeout(() => { czStatus.textContent = ''; czStatus.className = 'cz-status'; }, kind === 'error' ? 12000 : 4000); }
 }
 
 const TABS = [['text', 'Text'], ['profiles', 'Profiles'], ['hero', 'Hero'], ['rows', 'Rows'], ['player', 'Player'], ['settings', 'Settings']];
@@ -1791,19 +1795,67 @@ function openPanel() {
   if (ep.spec) epClose(); // never show the edit popup and the panel together
   stopAuto();
   draft = clone(cfg);
+  czSnap = JSON.stringify(draft);
   pending.clear();
+  czAskHide();
   cz.hidden = false;
   document.body.classList.add('cz-open');
+  window.addEventListener('beforeunload', czLeaveGuard);
   renderTabs();
   renderTab();
 }
-function closePanel() {
+// ×, Cancel, Esc or a click outside: with unsaved changes the panel asks first, so nothing
+// typed here is lost by accident. closePanel(true) closes without asking.
+function closePanel(force) {
+  if (force !== true && czChanged()) { czAskShow(); return; }
+  czAskHide();
   // throw away unsaved uploads
   pending.forEach((_, id) => { const m = media.get(id); if (m) URL.revokeObjectURL(m.url); media.delete(id); });
   pending.clear();
   draft = null;
   cz.hidden = true;
   document.body.classList.remove('cz-open');
+  window.removeEventListener('beforeunload', czLeaveGuard);
+}
+// Closing the tab while this panel holds changes that are not saved: the browser asks first.
+function czLeaveGuard(e) { if (czChanged()) { e.preventDefault(); e.returnValue = ''; } }
+// A save the gift refused, in plain words (anything else is already a sentence).
+function panelFailText(err) {
+  const note = (err && err.message) || '';
+  if (giftCtx && giftCtx.owner) {
+    if (/sign in/i.test(note)) return 'Not saved — you were signed out. Sign in again in another tab, then press Save & apply.';
+    if (/too big/i.test(note)) return 'Not saved — this page has too much text. Shorten a few texts, then press Save & apply.';
+  }
+  return note || 'Could not save.';
+}
+function czAskShow() {
+  let ask = document.getElementById('cz-ask');
+  if (!ask) {
+    ask = document.createElement('div');
+    ask.id = 'cz-ask';
+    ask.className = 'cz-ask';
+    ask.setAttribute('role', 'alertdialog');
+    ask.setAttribute('aria-label', 'Unsaved changes');
+    ask.innerHTML = '<p><b>You have not saved these changes.</b> Save them before closing?</p><div class="cz-ask-btns"><button type="button" class="cz-btn cz-btn-ghost" data-ask="keep">Keep editing</button><button type="button" class="cz-btn cz-btn-ghost" data-ask="drop">Discard</button><button type="button" class="cz-btn cz-btn-primary" data-ask="save">Save &amp; close</button></div>';
+    cz.querySelector('.cz-foot').before(ask);
+    ask.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-ask]');
+      if (!b) return;
+      if (b.dataset.ask === 'keep') { czAskHide(); return; }
+      if (b.dataset.ask === 'drop') { closePanel(true); return; }
+      const btns = [...ask.querySelectorAll('button')];
+      btns.forEach((x) => { x.disabled = true; });
+      const ok = await applyDraft();
+      btns.forEach((x) => { x.disabled = false; });
+      if (ok) closePanel(true); else czAskHide(); // the reason is shown at the top of the panel
+    });
+  }
+  ask.hidden = false;
+  ask.querySelector('[data-ask="save"]').focus();
+}
+function czAskHide() {
+  const ask = document.getElementById('cz-ask');
+  if (ask) ask.hidden = true;
 }
 function renderTabs() {
   czTabs.innerHTML = TABS.map(([id, label]) => `<button type="button" class="cz-tab${id === czTab ? ' is-active' : ''}" data-tab="${id}">${label}</button>`).join('');
@@ -2092,7 +2144,7 @@ async function applyDraft() {
       if (storageOK) await store.putMedia(id, blob); // local fallback (or the only option, if cloud isn't set up)
     }
     if (urlMap.size) replaceRefs(next, urlMap);
-    if (forGift) await GiftStore.saveGiftConfig(giftCtx.slug, next);
+    if (forGift) await sendWholePage(next);
     else if (storageOK) {
       await store.putConfig(next);
       for (const id of [...media.keys()]) if (!used.has(id) || urlMap.has(id)) { await store.delMedia(id).catch(() => {}); URL.revokeObjectURL(media.get(id).url); media.delete(id); }
@@ -2100,14 +2152,17 @@ async function applyDraft() {
     pending.clear();
     cfg = next;
     draft = clone(cfg);
+    czSnap = JSON.stringify(draft);
     rerender();
-    const savedWhere = forGift ? 'Saved to her page ✓ — she sees it on her link.'
+    const savedWhere = forGift ? 'Saved ✓ — it is on their page now.'
       : urlMap.size && !cloudFailures ? 'Saved to the cloud ✓ — works on any device.'
       : cloudFailures ? `Saved ✓ (${cloudFailures} file${cloudFailures > 1 ? 's' : ''} couldn't reach the cloud, so ${cloudFailures > 1 ? 'they stay' : 'it stays'} in this browser).`
       : storageOK ? 'Saved ✓ — the site now uses your changes.' : 'Applied for this visit (this browser cannot save).';
     status(savedWhere, cloudFailures ? '' : 'ok');
+    return true;
   } catch (err) {
-    status(err.message || 'Could not save.', 'error');
+    status(panelFailText(err), 'error');
+    return false;
   } finally {
     btn.disabled = false; btn.textContent = 'Save & apply';
   }
@@ -2115,14 +2170,18 @@ async function applyDraft() {
 async function resetAll() {
   try {
     if (giftCtx && giftCtx.owner) { // a gift: back to the page built from its photos (this browser's own page untouched)
+      const before = cfg;
       cfg = normalise(clone(config));
       applyGiftMedia(giftCtx.gift, giftCtx.media);
       cfg.autoplay = false;
-      await GiftStore.saveGiftConfig(giftCtx.slug, cfg);
+      try { await sendWholePage(cfg); } catch (e) { cfg = before; throw e; } // not saved → nothing changed
+      pending.forEach((_, id) => { const m = media.get(id); if (m) URL.revokeObjectURL(m.url); media.delete(id); }); // files picked but never saved
+      pending.clear();
       draft = clone(cfg);
+      czSnap = JSON.stringify(draft);
       rerender();
       renderTab();
-      status('Her page is back to how it started.', 'ok');
+      status('The page is back to how it started.', 'ok');
       return;
     }
     if (storageOK) { await store.clearConfig(); await store.clearMedia(); }
@@ -2131,6 +2190,7 @@ async function resetAll() {
     pending.clear();
     cfg = clone(config);
     draft = clone(cfg);
+    czSnap = JSON.stringify(draft);
     rerender();
     renderTab();
     status('Back to the original site.', 'ok');
@@ -2192,13 +2252,111 @@ cz.addEventListener('click', (e) => { if (e.target === cz) closePanel(); });
    cloud-config.js is set up, otherwise this browser), so they survive a reload.
    ===================================================================== */
 const isEditing = () => document.body.classList.contains('edit-mode');
-// Saves cfg. Resolves true when it was stored, false when this browser can't keep it.
+
+/* ---------- Saving a gift page (the creator) ----------
+   Every change goes to the gift through ONE queue: two quick changes can never overtake
+   each other, and a save that hangs is stopped instead of spinning for ever. What
+   happened is always on screen in the creator's bar — "Saving…", then "All changes
+   saved", or "Not saved" with a Retry button — and the browser asks before the tab is
+   closed while something has not reached the gift yet. */
+const saveInfo = { saving: 0, uploading: 0, failed: false, note: '', at: 0, limitMs: 30000 }; // limitMs: how long one save may take
+const saveListeners = new Set(); // whoever shows the status: the creator's bar, the share box
+let saveQueue = Promise.resolve();
+let waitingSave = null; // a save of the page that has not started yet (it will carry later changes too)
+function saveStatus() {
+  if (saveInfo.uploading) return { state: 'saving', text: 'Uploading…' };
+  if (saveInfo.saving) return { state: 'saving', text: 'Saving…' };
+  if (saveInfo.failed) return { state: 'failed', text: 'Not saved' };
+  if (cloudOn() && navigator.onLine === false) return { state: 'offline', text: 'No internet' };
+  return { state: 'saved', text: 'All changes saved' };
+}
+function warnBeforeLeaving(e) { e.preventDefault(); e.returnValue = ''; }
+function saveChanged() {
+  const guard = !!(saveInfo.saving || saveInfo.uploading || saveInfo.failed);
+  if (guard !== !!saveChanged.guarding) {
+    if (guard) window.addEventListener('beforeunload', warnBeforeLeaving);
+    else window.removeEventListener('beforeunload', warnBeforeLeaving);
+    saveChanged.guarding = guard;
+  }
+  saveListeners.forEach((fn) => { try { fn(); } catch (e) { /* a box that was just closed */ } });
+}
+// What to tell the creator when a save did not go through.
+function saveFailText() {
+  const note = saveInfo.note || '';
+  if (/sign in/i.test(note)) return 'Not saved — you were signed out. Sign in again in another tab, then press Retry.';
+  if (/too big/i.test(note)) return 'Not saved — this page has too much text to save. Shorten a few texts, then press Retry.';
+  if (navigator.onLine === false || /internet|too long/i.test(note)) return 'Not saved — check your internet connection, then press Retry at the top.';
+  return `Not saved — ${note ? note.replace(/[.\s]+$/, '') : 'something went wrong'}. Press Retry at the top.`;
+}
+// Sends one page to the gift, after any save that is already on its way. Rejects with the reason.
+function sendGiftPage(getPage) {
+  const run = async () => {
+    const stop = typeof AbortController === 'function' ? new AbortController() : null;
+    let timer = 0;
+    try {
+      await Promise.race([
+        GiftStore.saveGiftConfig(giftCtx.slug, getPage(), stop ? { signal: stop.signal } : {}),
+        new Promise((_, no) => { timer = setTimeout(() => { no(new Error('Saving took too long — check your internet connection.')); if (stop) stop.abort(); }, saveInfo.limitMs); }),
+      ]);
+    } finally { clearTimeout(timer); }
+  };
+  const sent = saveQueue.then(run);
+  saveQueue = sent.catch(() => {});
+  return sent;
+}
+// The page on screen → the gift. Resolves true (saved) or false (not saved: the bar offers Retry).
+function saveGiftPage() {
+  if (waitingSave) return waitingSave;
+  saveInfo.saving++;
+  saveChanged();
+  const done = sendGiftPage(() => { waitingSave = null; return cfg; }).then(() => {
+    saveInfo.saving--; saveInfo.failed = false; saveInfo.note = ''; saveInfo.at = Date.now();
+    saveChanged();
+    return true;
+  }, (e) => {
+    console.warn('Could not save that change to the gift:', e);
+    saveInfo.saving--; saveInfo.failed = true; saveInfo.note = (e && e.message) || '';
+    saveChanged();
+    // Say so after whatever the caller shows ("Row added ✓"…), so the last word is the true one.
+    // (While the Undo toast is up, the bar's "Not saved · Retry" does the talking.)
+    setTimeout(() => {
+      const undo = document.getElementById('nf-toast');
+      if (saveInfo.failed && !(undo && undo.classList.contains('is-on'))) showEditHint(saveFailText(), true);
+    }, 0);
+    return false;
+  });
+  waitingSave = done;
+  return done;
+}
+// A page saved as a whole (the settings panel, "back to the start", "use my page"): it
+// shows as saving while it is on its way, and the caller hears about a failure itself.
+function sendWholePage(page) {
+  saveInfo.saving++;
+  saveChanged();
+  return sendGiftPage(() => page).then(() => {
+    saveInfo.saving--; saveInfo.failed = false; saveInfo.note = ''; saveInfo.at = Date.now();
+    saveChanged();
+  }, (e) => {
+    saveInfo.saving--;
+    saveChanged();
+    throw e;
+  });
+}
+// "Retry" in the creator's bar (and automatically when the internet comes back).
+function retrySave() {
+  return persistCfgNow().then((ok) => {
+    showEditHint(ok ? 'Saved ✓ — it is on their page now.' : saveFailText(), !ok);
+    return ok;
+  });
+}
+window.addEventListener('online', () => { if (giftCtx && giftCtx.owner) { if (saveInfo.failed) retrySave(); else saveChanged(); } });
+window.addEventListener('offline', () => { if (giftCtx && giftCtx.owner) saveChanged(); });
+
+// Saves cfg. Resolves true when it was stored, false when it could not be kept.
 function persistCfgNow() {
   if (syncSlides(cfg)) { if (player.hidden) renderPlayer(); else rebuildPlayerAt(slides.index); } // Play shows what is on the page
   // The creator editing a gift: save to HER link (the cloud), never to this browser's own page.
-  if (giftCtx && giftCtx.owner) {
-    return GiftStore.saveGiftConfig(giftCtx.slug, cfg).then(() => true, (e) => { console.warn('Could not save that change to the gift:', e); return false; });
-  }
+  if (giftCtx && giftCtx.owner) return saveGiftPage();
   if (!storageOK) return Promise.resolve(false);
   return store.putConfig(cfg).then(() => true, (e) => { console.warn('Could not save that change:', e); return false; });
 }
@@ -2218,13 +2376,15 @@ async function resolveUploadRef(file, opts = {}) {
   if (giftCtx && giftCtx.owner) {
     let timer = 0;
     const limit = Math.max(90000, (file.size / 40000) * 1000); // a slow phone connection still finishes
+    saveInfo.uploading++; // the creator's bar says "Uploading…" until the file is there
+    saveChanged();
     try {
       const up = await Promise.race([
         GiftStore.uploadGiftAsset(giftCtx.slug, file),
         new Promise((_, no) => { timer = setTimeout(() => no(new Error('The upload is taking too long — check your internet connection and try again.')), limit); }),
       ]);
       if (up && up.url) return { ref: up.url, cloud: true };
-    } finally { clearTimeout(timer); }
+    } finally { clearTimeout(timer); saveInfo.uploading--; saveChanged(); }
     // demo mode (no cloud): fall through and keep it in this browser
   }
   // Songs stay in this browser: the general cloud upload only accepts photos and videos.
@@ -2718,7 +2878,8 @@ async function epSave(after) {
     (spec.refresh || refreshAll)();
     if (after) after(); else epClose();
     pruneMedia();
-    showEditHint(kept ? (spec.saved || 'Saved ✓ — your change is live on the page.') : 'Changed for this visit — this browser could not save it for next time.', !kept);
+    showEditHint(kept ? (spec.saved || 'Saved ✓ — your change is live on the page.')
+      : giftCtx && giftCtx.owner ? saveFailText() : 'Changed for this visit — this browser could not save it for next time.', !kept);
   } catch (err) {
     if (ep.spec === spec) { epBusy(false); epMsg(err.message || 'Could not save — please try again.', true); }
   }
@@ -3245,9 +3406,48 @@ function ensureEditBar() {
   const bar = document.createElement('div');
   bar.id = 'edit-bar';
   bar.className = 'edit-bar';
-  bar.setAttribute('aria-hidden', 'true');
-  bar.innerHTML = '<i class="edit-bar-dot"></i><span class="edit-bar-long"><b>Edit mode is on</b> — click any card, photo, video or text</span><span class="edit-bar-short"><b>Editing</b> — tap anything</span>';
+  if (giftCtx && giftCtx.owner) {
+    // The creator of a gift: this strip is the one hint AND the way out ("Done"), right under the thumb.
+    bar.classList.add('has-done');
+    bar.setAttribute('role', 'region');
+    bar.setAttribute('aria-label', 'Edit mode');
+    bar.innerHTML = '<i class="edit-bar-dot"></i><span class="edit-bar-long"><b>Editing</b> — click any photo, video or text to change it</span><span class="edit-bar-short"><b>Editing</b> — tap anything</span><button type="button" class="edit-bar-done" id="edit-bar-done">Done</button>';
+    bar.querySelector('#edit-bar-done').addEventListener('click', () => finishEditing());
+  } else {
+    bar.setAttribute('aria-hidden', 'true');
+    bar.innerHTML = '<i class="edit-bar-dot"></i><span class="edit-bar-long"><b>Edit mode is on</b> — click any card, photo, video or text</span><span class="edit-bar-short"><b>Editing</b> — tap anything</span>';
+  }
   document.body.appendChild(bar);
+}
+// "Done": the creator is asked to save, then the link + QR code to send opens straight away.
+function finishEditing() {
+  if (!(giftCtx && giftCtx.owner)) { setEditMode(false); return; }
+  if (document.getElementById('finish-modal')) return;
+  const box = document.createElement('div');
+  box.className = 'share-modal';
+  box.id = 'finish-modal';
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-modal', 'true');
+  box.innerHTML = '<div class="share-card"><h2>Save your changes?</h2><p class="share-sub">Save them, then send the page by link, QR code, WhatsApp or Instagram.</p><div class="cz-ask-btns"><button type="button" class="cz-btn cz-btn-ghost" data-fin="keep">Keep editing</button><button type="button" class="cz-btn cz-btn-primary" data-fin="save">Save &amp; share</button></div><p class="share-note" id="finish-note" aria-live="polite"></p></div>';
+  document.body.appendChild(box);
+  const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  const close = () => { window.removeEventListener('keydown', onKey, true); box.remove(); };
+  window.addEventListener('keydown', onKey, true);
+  box.addEventListener('click', async (e) => {
+    if (e.target === box) { close(); return; }
+    const b = e.target.closest('[data-fin]');
+    if (!b) return;
+    if (b.dataset.fin === 'keep') { close(); return; }
+    b.disabled = true; b.textContent = 'Saving…';
+    let ok = false;
+    try { ok = await persistCfgNow(); } catch (err) { ok = false; }
+    if (ok) { close(); openShare('page'); }
+    else {
+      b.disabled = false; b.textContent = 'Try again';
+      box.querySelector('#finish-note').textContent = saveFailText();
+    }
+  });
+  box.querySelector('[data-fin="save"]').focus();
 }
 function setEditMode(on) {
   if (on && isViewer()) return; // someone opening a shared link can never edit it
@@ -3265,10 +3465,16 @@ function setEditMode(on) {
   paintRank();
   sliderPainters.forEach((p) => p()); // scrolling rows stand still (and show every card) while editing
   if (!player.hidden) showUI(); // re-arms (or, while editing, cancels) the player's auto-hide
-  if (on) showEditHint(!player.hidden ? 'Tap the picture to change it. Use ‹ › to move between them.' : undefined);
-  else showEditHint('Editing finished ✓ — everything you saved stays.');
+  const owner = !!(giftCtx && giftCtx.owner);
+  if (on) {
+    if (!player.hidden) showEditHint('Tap the picture to change it. Use ‹ › to move between them.');
+    else if (!owner) showEditHint(); // the creator's strip at the bottom already says it — one hint, not two
+    else { clearTimeout(hintTimer); document.getElementById('edit-hint')?.classList.remove('is-on'); }
+  } else if (owner && saveInfo.failed) showEditHint(saveFailText(), true); // never say "saved" while something is not
+  else showEditHint(owner ? 'Editing is off ✓ — everything you saved is on their page.' : 'Editing finished ✓ — everything you saved stays.');
+  paintOwnerBar();
 }
-$('#cz-fab').addEventListener('click', () => setEditMode(!isEditing()));
+$('#cz-fab').addEventListener('click', () => { if (isEditing()) finishEditing(); else setEditMode(true); });
 $('#cz-more').addEventListener('click', openPanel);
 $('#cz-side').addEventListener('click', openPanel);
 
@@ -3415,86 +3621,275 @@ function showGate(gift) {
   });
 }
 
-/* ---------- The creator's bar: whose page this is + quick actions ---------- */
+/* ---------- The creator's bar: whose page this is, is it saved, and the things to do ----------
+   One place for everything the creator needs: ✎ Edit (and Done), Preview, Share, and a
+   "More" menu (all settings, friends' photo link, My gifts). The line under the name
+   always says whether the page is saved. */
+const OB = {
+  edit: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10.5-10.5a2 2 0 0 0 0-2.8l-1.2-1.2a2 2 0 0 0-2.8 0L4 16z"/><path d="m13.5 6.5 4 4"/></svg>',
+  done: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 13 4 4L19 7"/></svg>',
+  eye: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+  share: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>',
+  more: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>',
+  sliders: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h8M18 6h2M4 12h2M12 12h8M4 18h10M20 18h0"/><circle cx="15" cy="6" r="2.5"/><circle cx="9" cy="12" r="2.5"/><circle cx="17" cy="18" r="2.5"/></svg>',
+  people: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+  gift: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12v9H4v-9"/><path d="M2 7h20v5H2z"/><path d="M12 22V7"/><path d="M12 7H7.5a2.5 2.5 0 1 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 1 0 0-5C13 2 12 7 12 7z"/></svg>',
+  chat: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-12.3 7.4L3 21l2.1-5.7A8.4 8.4 0 1 1 21 11.5z"/></svg>',
+  insta: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".8"/></svg>',
+  download: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>',
+  out: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>',
+};
+// The name on the page right now (the creator may have corrected it there), else the gift's own.
+// A gift made without a name starts with the sample's name on its page — that one is not theirs.
+const giftName = () => {
+  const own = String((giftCtx && giftCtx.gift && giftCtx.gift.name) || '').trim();
+  const onPage = String(cfg.name || '').trim();
+  return !own && onPage === String(config.name || '').trim() ? '' : (onPage || own);
+};
 function showOwnerBar() {
-  const g = giftCtx.gift;
+  const preview = `${esc(GiftStore.viewLinkFor(giftCtx.slug))}&amp;preview=1`;
   const bar = document.createElement('div');
   bar.className = 'owner-bar';
   bar.id = 'owner-bar';
-  bar.innerHTML = `<span class="owner-bar-text"><b>✎ ${g.name ? `${esc(g.name)}’s page` : 'Your gift page'}</b><span class="owner-bar-sub"> — what you change here is exactly what they see</span></span>
-    <span class="owner-bar-actions">
-      <button type="button" data-ob="edit">✎ Edit</button>
-      <button type="button" data-ob="share" class="ob-share">📤 Share · QR</button>
-      <a href="${esc(GiftStore.viewLinkFor(giftCtx.slug))}&amp;preview=1" target="_blank" rel="noopener">👁 See it as them</a>
-      <a href="my-gifts.html">🎁 My gifts</a>
-    </span>`;
+  bar.setAttribute('role', 'region');
+  bar.setAttribute('aria-label', 'Your tools for this page');
+  bar.innerHTML = `<div class="ob-id">
+      <b class="ob-name"></b>
+      <span class="ob-save" id="ob-save" data-state="saved"><i class="ob-save-ico" aria-hidden="true"></i><span class="ob-save-text" role="status"></span><button type="button" class="ob-retry" data-ob="retry" hidden>Retry</button></span>
+    </div>
+    <div class="ob-actions">
+      <button type="button" class="ob-btn ob-edit" data-ob="edit" aria-pressed="false"></button>
+      <a class="ob-btn ob-preview" href="${preview}" target="_blank" rel="noopener" title="See the page exactly as they will (opens a new tab)">${OB.eye}<span>Preview</span></a>
+      <button type="button" class="ob-btn ob-share" data-ob="share" title="The link and QR code to send">${OB.share}<span>Share</span></button>
+      <div class="ob-more">
+        <button type="button" class="ob-btn ob-more-btn" data-ob="more" aria-haspopup="true" aria-expanded="false" aria-controls="ob-menu" aria-label="More" title="More">${OB.more}</button>
+        <div class="ob-menu" id="ob-menu" hidden>
+          <a class="ob-menu-preview" href="${preview}" target="_blank" rel="noopener">${OB.eye}<span><b>See it as them</b><small>Their view, in a new tab</small></span></a>
+          <button type="button" data-ob="settings">${OB.sliders}<span><b>All settings</b><small>Profiles, rows, player and music</small></span></button>
+          <button type="button" data-ob="friends">${OB.people}<span><b>Friends’ photo link</b><small>They add their own photos and videos</small></span></button>
+          <a href="my-gifts.html">${OB.gift}<span><b>My gifts</b><small>Every page you have made</small></span></a>
+        </div>
+      </div>
+    </div>`;
+  const menu = bar.querySelector('#ob-menu'), moreBtn = bar.querySelector('[data-ob="more"]');
+  const setMenu = (open) => { menu.hidden = !open; moreBtn.setAttribute('aria-expanded', String(open)); };
   bar.addEventListener('click', (e) => {
     const b = e.target.closest('[data-ob]');
-    if (!b) return;
-    if (b.dataset.ob === 'edit') { setEditMode(!isEditing()); return; }
-    if (b.dataset.ob === 'share') openShare();
+    if (b && b.dataset.ob === 'more') { setMenu(menu.hidden); return; }
+    if (e.target.closest('.ob-menu a, .ob-menu button') || !e.target.closest('.ob-more')) setMenu(false);
+    if (!b) { if (e.target.closest('.ob-save[data-state="failed"]')) retrySave(); return; } // the whole "Not saved" pill retries
+    const act = b.dataset.ob;
+    if (act === 'edit') {
+      // Editing starts on the page itself, not on the logo intro.
+      if (!isEditing() && !intro.hidden) { endIntro(); intro.hidden = true; openHome(false); }
+      if (isEditing()) finishEditing(); else setEditMode(true);
+    } else if (act === 'share') openShare('page');
+    else if (act === 'friends') openShare('friends');
+    else if (act === 'settings') openPanel();
+    else if (act === 'retry') retrySave();
   });
+  document.addEventListener('click', (e) => { if (!menu.hidden && !e.target.closest('.ob-more')) setMenu(false); });
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || menu.hidden) return;
+    e.stopPropagation();
+    setMenu(false);
+    moreBtn.focus();
+  }, true);
   document.body.appendChild(bar);
+  saveListeners.add(paintOwnerBar);
+  paintOwnerBar();
+}
+// Keeps the bar true: Edit ⇄ Done, and the "is it saved?" line.
+function paintOwnerBar() {
+  const bar = document.getElementById('owner-bar');
+  if (!bar) return;
+  const on = isEditing();
+  const edit = bar.querySelector('[data-ob="edit"]');
+  if (edit.dataset.on !== String(on)) {
+    edit.dataset.on = String(on);
+    edit.innerHTML = on ? `${OB.done}<span>Done</span>` : `${OB.edit}<span>Edit</span>`;
+    edit.classList.toggle('is-on', on);
+    edit.setAttribute('aria-pressed', String(on));
+    edit.title = on ? 'Stop editing' : 'Change the photos, videos and words on this page';
+  }
+  const name = giftName(), nameEl = bar.querySelector('.ob-name');
+  const label = name ? `${name}’s page` : 'Your gift page';
+  if (nameEl.textContent !== label) nameEl.textContent = label;
+  const s = saveStatus();
+  const box = bar.querySelector('#ob-save'), text = box.querySelector('.ob-save-text');
+  box.dataset.state = s.state;
+  if (text.textContent !== s.text) text.textContent = s.text;
+  text.dataset.short = s.state === 'saved' ? 'Saved' : s.text;
+  box.title = s.state === 'saved' ? 'Everything on this page is saved — it is what they see on their link.'
+    : s.state === 'saving' ? 'Your change is on its way…'
+    : s.state === 'failed' ? saveFailText()
+    : 'There is no internet right now — changes cannot be saved until it is back.';
+  bar.querySelector('[data-ob="retry"]').hidden = s.state !== 'failed';
 }
 
-/* ---------- Share: the link + a QR code for the person it's for ---------- */
-function openShare() {
+/* ---------- Share: the link + a QR code, for the person it's for and for friends' photos ---------- */
+function openShare(which) {
   if (!giftCtx || !giftCtx.owner) return;
+  const opener = document.activeElement;
   if (isEditing()) setEditMode(false);
   closeShare();
-  const g = giftCtx.gift, link = GiftStore.viewLinkFor(giftCtx.slug), text = GiftStore.shareMessage(g);
+  const g = { ...giftCtx.gift, name: giftName() }, slug = giftCtx.slug;
+  const plainName = g.name.replace(/[^\w-]+/g, '');
+  const safeName = plainName ? '-' + plainName : '';
+  const pageLink = GiftStore.viewLinkFor(slug), addLink = GiftStore.linkFor(slug);
+  const VIEWS = {
+    page: {
+      tab: g.name ? `Send to ${esc(g.name)}` : 'Send the page', link: pageLink, text: GiftStore.shareMessage(g),
+      hint: 'They scan this with a phone camera, or open the link. No password, no app, no edit buttons.',
+      linkLabel: 'The link to their page', file: `birthday-qr${safeName}.png`,
+      copied: 'Link copied ✓ — paste it in any chat.',
+      extraHref: `${pageLink}&preview=1`, extraLabel: 'See it exactly as they will',
+    },
+    friends: {
+      tab: 'Friends’ photo link', link: addLink, text: GiftStore.inviteMessage(g),
+      hint: 'Friends and family open this to add their own photos and videos — no app, no login. What they add shows up on the page the next time it is opened.',
+      linkLabel: 'The link where friends add photos', file: `add-photos-qr${safeName}.png`,
+      copied: 'Link copied ✓ — send it to friends and family.',
+      extraHref: addLink, extraLabel: 'Add photos myself',
+    },
+  };
   const box = document.createElement('div');
   box.className = 'share-modal';
   box.id = 'share-modal';
   box.setAttribute('role', 'dialog');
   box.setAttribute('aria-modal', 'true');
   box.setAttribute('aria-labelledby', 'share-title');
-  box.innerHTML = `<div class="share-card">
+  box.innerHTML = `<div class="share-card share-card-v2">
       <button type="button" class="share-x" data-sh="close" aria-label="Close">×</button>
-      <h2 id="share-title">Share ${g.name ? `${esc(g.name)}’s` : 'this'} birthday page</h2>
-      <p class="share-sub">They scan the QR code or open the link — no password, no edit buttons. It starts with the intro, just like Netflix.</p>
-      <div class="share-qr" id="share-qr"></div>
-      <div class="share-link"><input readonly value="${esc(link)}" aria-label="The link to their page"><button type="button" data-sh="copy">Copy</button></div>
-      <div class="share-actions">
-        <a class="share-wa" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">📲 WhatsApp</a>
-        ${navigator.share ? '<button type="button" data-sh="native">📤 Share…</button>' : ''}
-        <a href="#" data-sh="dl" download="birthday-qr${g.name ? '-' + esc(g.name.replace(/[^\w-]+/g, '')) : ''}.png">⬇ Download QR</a>
-        <a href="${esc(link)}&amp;preview=1" target="_blank" rel="noopener">👁 Try it</a>
+      <h2 id="share-title">Share ${g.name ? `${esc(g.name)}’s` : 'this'} page</h2>
+      <p class="share-save" id="share-save" data-state="saved"><i class="ob-save-ico" aria-hidden="true"></i><span id="share-save-text" role="status"></span><button type="button" data-sh="retry" hidden>Retry</button></p>
+      <div class="share-tabs" role="tablist" aria-label="What to share">
+        <button type="button" role="tab" id="share-tab-page" data-sh-tab="page" aria-controls="share-pane">${OB.gift}<span>${VIEWS.page.tab}</span></button>
+        <button type="button" role="tab" id="share-tab-friends" data-sh-tab="friends" aria-controls="share-pane">${OB.people}<span>${VIEWS.friends.tab}</span></button>
+      </div>
+      <div class="share-pane" id="share-pane" role="tabpanel">
+        <div class="share-qr" id="share-qr"></div>
+        <p class="share-sub" id="share-hint"></p>
+        <div class="share-link"><input readonly id="share-link-input"><button type="button" data-sh="copy">Copy link</button></div>
+        <div class="share-grid">
+          <a class="share-wa" data-sh="wa" href="#" target="_blank" rel="noopener">${OB.chat}<span>WhatsApp</span></a>
+          <button type="button" data-sh="ig">${OB.insta}<span>Instagram</span></button>
+          ${navigator.share ? `<button type="button" data-sh="native">${OB.share}<span>Other apps</span></button>` : ''}
+          <a href="#" data-sh="dl">${OB.download}<span>Save QR</span></a>
+        </div>
+        <a class="share-try" id="share-extra" href="#" target="_blank" rel="noopener"></a>
       </div>
       ${g.hasPassword || g.locked ? '<p class="share-warn">This older gift still asks for a password — remove it in <a href="my-gifts.html">My gifts</a> so it opens straight away.</p>' : ''}
       <p class="share-note" id="share-note" aria-live="polite"></p>
     </div>`;
   document.body.appendChild(box);
-  const qr = box.querySelector('#share-qr'), note = box.querySelector('#share-note'), dl = box.querySelector('[data-sh="dl"]');
-  if (!GiftStore.drawQR(qr, link, 220)) dl.style.display = 'none';
-  const say = (t) => { note.textContent = t; };
+  const q = (s) => box.querySelector(s);
+  const say = (t) => { q('#share-note').textContent = t; };
+  let cur = 'page';
+  const show = (name) => {
+    cur = VIEWS[name] ? name : 'page';
+    const v = VIEWS[cur];
+    box.querySelectorAll('[data-sh-tab]').forEach((t) => {
+      const on = t.dataset.shTab === cur;
+      t.classList.toggle('is-on', on);
+      t.setAttribute('aria-selected', String(on));
+      t.tabIndex = on ? 0 : -1;
+    });
+    q('#share-pane').setAttribute('aria-labelledby', `share-tab-${cur}`);
+    const drawn = GiftStore.drawQR(q('#share-qr'), v.link, 220);
+    q('#share-hint').textContent = v.hint;
+    const input = q('#share-link-input');
+    input.value = v.link;
+    input.setAttribute('aria-label', v.linkLabel);
+    q('[data-sh="wa"]').href = `https://wa.me/?text=${encodeURIComponent(v.text)}`;
+    const dl = q('[data-sh="dl"]');
+    dl.hidden = !drawn;
+    dl.setAttribute('href', '#');
+    dl.setAttribute('download', v.file);
+    const extra = q('#share-extra');
+    extra.href = v.extraHref;
+    extra.innerHTML = `<span>${esc(v.extraLabel)}</span>${OB.out}`;
+    say('');
+  };
+  const paintSave = () => {
+    const s = saveStatus();
+    q('#share-save').dataset.state = s.state;
+    q('#share-save-text').textContent = s.state === 'saved' ? 'All changes saved — this is what they will see.'
+      : s.state === 'saving' ? 'Saving your last change…'
+      : s.state === 'failed' ? 'Your last change is not saved yet, so they would see the older page.'
+      : 'No internet right now — new changes cannot be saved until it is back.';
+    q('[data-sh="retry"]').hidden = s.state !== 'failed';
+  };
   box.addEventListener('click', async (e) => {
     if (e.target === box) { closeShare(); return; }
+    const tab = e.target.closest('[data-sh-tab]');
+    if (tab) { show(tab.dataset.shTab); return; }
     const b = e.target.closest('[data-sh]');
     if (!b) return;
-    const act = b.dataset.sh;
+    const act = b.dataset.sh, v = VIEWS[cur];
     if (act === 'close') closeShare();
+    else if (act === 'retry') retrySave();
     else if (act === 'copy') {
-      const input = box.querySelector('.share-link input');
-      try { await navigator.clipboard.writeText(link); } catch (err) { input.select(); try { document.execCommand('copy'); } catch (x) { /* ignore */ } }
-      b.textContent = 'Copied ✓'; setTimeout(() => { b.textContent = 'Copy'; }, 2000);
-      say('Link copied ✓ — paste it in any chat.');
+      const input = q('#share-link-input');
+      let copied = true;
+      try { await navigator.clipboard.writeText(v.link); } catch (err) {
+        input.focus();
+        input.select();
+        try { copied = document.execCommand('copy'); } catch (x) { copied = false; }
+      }
+      if (!copied) { say('Could not copy by itself — press and hold the link, then choose Copy.'); return; }
+      b.textContent = 'Copied ✓';
+      clearTimeout(box._copyTimer);
+      box._copyTimer = setTimeout(() => { b.textContent = 'Copy link'; }, 2000);
+      say(v.copied);
+    } else if (act === 'ig') {
+      // Instagram has no "share this link" address, so copy the link and open Instagram to paste it.
+      try { await navigator.clipboard.writeText(v.link); say('Link copied ✓ — paste it in an Instagram message or story.'); }
+      catch (err) { say('Copy the link above, then paste it in Instagram.'); }
+      window.open('https://www.instagram.com/direct/inbox/', '_blank', 'noopener');
     } else if (act === 'native') {
-      try { await navigator.share({ title: document.title, text, url: link }); } catch (err) { /* closed the share sheet */ }
+      try { await navigator.share({ title: document.title, text: v.text }); } catch (err) { /* closed the share sheet */ }
     } else if (act === 'dl') {
-      const png = GiftStore.qrImage(qr);
-      if (png) b.href = png; else { e.preventDefault(); say('The QR code is still drawing — try again in a second.'); }
+      const png = GiftStore.qrImage(q('#share-qr'));
+      if (png) { b.href = png; say('QR code saved ✓ — print it, or put it in a card.'); }
+      else { e.preventDefault(); say('The QR code is still drawing — try again in a second.'); }
     }
   });
-  box._key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeShare(); } };
+  // Keys stay in this box: Esc closes it, Tab stays inside, ← → switch between the two links.
+  box._key = (e) => {
+    e.stopPropagation();
+    if (e.key === 'Escape') { closeShare(); return; }
+    if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && e.target.closest && e.target.closest('[data-sh-tab]')) {
+      e.preventDefault();
+      show(cur === 'page' ? 'friends' : 'page');
+      q('[data-sh-tab].is-on').focus();
+      return;
+    }
+    if (e.key !== 'Tab') return;
+    const items = [...box.querySelectorAll('button, a[href], input')].filter((x) => !x.hidden && x.tabIndex !== -1 && x.offsetParent !== null);
+    if (!items.length) return;
+    const first = items[0], last = items[items.length - 1];
+    if (e.shiftKey && (document.activeElement === first || !box.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && (document.activeElement === last || !box.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
+  };
   window.addEventListener('keydown', box._key, true);
-  box.querySelector('.share-link button').focus();
+  box._paintSave = paintSave;
+  box._opener = opener;
+  saveListeners.add(paintSave);
+  show(which);
+  paintSave();
+  q('[data-sh="copy"]').focus();
 }
 function closeShare() {
   const m = document.getElementById('share-modal');
   if (!m) return;
   window.removeEventListener('keydown', m._key, true);
+  saveListeners.delete(m._paintSave);
+  clearTimeout(m._copyTimer);
   m.remove();
+  // back to the button that opened it (or to Share, when that was a menu item that is gone now)
+  const back = m._opener && m._opener.isConnected && m._opener.offsetParent !== null ? m._opener : document.querySelector('#owner-bar [data-ob="share"]');
+  if (back && typeof back.focus === 'function') back.focus();
 }
 
 /* ---------- A brand-new gift + a page already made on this device ("Skip" first) ----------
@@ -3505,17 +3900,21 @@ async function copyLocalPageIntoGift(localCfg) {
   const refs = [...collectRefs(next)];
   const map = new Map();
   let failed = 0;
-  for (let i = 0; i < refs.length; i++) {
-    showEditHint(`Copying your page… ${i + 1} of ${refs.length} files`);
-    const m = media.get(refs[i]);
-    try {
-      if (!m) throw new Error('missing');
-      const blob = await (await fetch(m.url)).blob();
-      const ext = (blob.type.split('/')[1] || 'bin').replace(/[^\w]+/g, '').slice(0, 5);
-      const up = await GiftStore.uploadGiftAsset(giftCtx.slug, new File([blob], `page-${i + 1}.${ext}`, { type: blob.type }));
-      if (up && up.url) map.set(refs[i], up.url); else throw new Error('no url');
-    } catch (e) { failed++; }
-  }
+  saveInfo.uploading++; // the creator's bar says "Uploading…" while the files go up
+  saveChanged();
+  try {
+    for (let i = 0; i < refs.length; i++) {
+      showEditHint(`Copying your page… ${i + 1} of ${refs.length} files`);
+      const m = media.get(refs[i]);
+      try {
+        if (!m) throw new Error('missing');
+        const blob = await (await fetch(m.url)).blob();
+        const ext = (blob.type.split('/')[1] || 'bin').replace(/[^\w]+/g, '').slice(0, 5);
+        const up = await GiftStore.uploadGiftAsset(giftCtx.slug, new File([blob], `page-${i + 1}.${ext}`, { type: blob.type }));
+        if (up && up.url) map.set(refs[i], up.url); else throw new Error('no url');
+      } catch (e) { failed++; }
+    }
+  } finally { saveInfo.uploading--; saveChanged(); }
   replaceRefs(next, map);
   // A file that couldn't go up would only work on this device — leave the default there instead.
   if (failed) {
@@ -3523,10 +3922,11 @@ async function copyLocalPageIntoGift(localCfg) {
     const blank = (o) => { for (const k of Object.keys(o)) { if (typeof o[k] === 'string' && left.has(o[k])) o[k] = ''; else if (o[k] && typeof o[k] === 'object') blank(o[k]); } };
     blank(next);
   }
+  const before = cfg;
   cfg = normalise(next);
   if (giftCtx.gift.name) { cfg.name = giftCtx.gift.name; cfg.playerTitle = fullTitle(); }
   mergeNewContributions(giftCtx.media);
-  await GiftStore.saveGiftConfig(giftCtx.slug, cfg);
+  try { await sendWholePage(cfg); } catch (e) { cfg = before; throw e; } // not saved → the page stays as it was
   return failed;
 }
 function offerLocalPage(localCfg) {
@@ -3555,7 +3955,7 @@ function offerLocalPage(localCfg) {
       const failed = await copyLocalPageIntoGift(localCfg);
       ask.remove();
       renderProfiles(); renderHome(); renderPlayer();
-      showEditHint(failed ? `Your page was copied ✓ (${plural(failed, 'file')} couldn't upload and kept the default picture).` : 'Your page was copied into this gift ✓ — press 📤 Share to send it.');
+      showEditHint(failed ? `Your page was copied ✓ (${plural(failed, 'file')} couldn't upload and kept the default picture).` : 'Your page was copied into this gift ✓ — press Share at the top to send it.');
     } catch (err) {
       ask.querySelector('.share-note').textContent = err.message || 'Could not copy the page — please try again.';
       ask.querySelectorAll('button').forEach((x) => { x.disabled = false; });

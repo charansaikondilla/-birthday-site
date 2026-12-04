@@ -1100,6 +1100,10 @@ textarea.inline-edit-field { resize: vertical; min-height: 4.5em; line-height: 1
 .cz-status { flex: 1; min-width: 0; font-size: 11.5px; color: #9a9a9a; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cz-status.is-ok { color: #46d369; }
 .cz-status.is-error { color: #ff6b6b; }
+/* The reason something was not saved gets its own full line under the heading — never cut off. */
+.cz-head { flex-wrap: wrap; }
+.cz-head .cz-x { margin-left: auto; }
+.cz-status.is-error { order: 5; flex: 1 0 100%; white-space: normal; overflow: visible; text-align: left; font-size: 12.5px; line-height: 1.4; }
 .cz-x { width: 34px; height: 34px; border-radius: 50%; font-size: 24px; line-height: 1; background: #232323; flex: 0 0 auto; }
 .cz-x:hover { background: #333; }
 .cz-tabs {
@@ -1131,6 +1135,13 @@ textarea.inline-edit-field { resize: vertical; min-height: 4.5em; line-height: 1
   border-top: 1px solid #262626;
   background: #141414;
 }
+/* "You have not saved these changes" — shown instead of the footer when closing with changes */
+.cz-ask { padding: 12px 16px 14px; border-top: 1px solid #5a4a12; background: #26200c; }
+.cz-ask[hidden] { display: none; }
+.cz-ask p { margin: 0 0 10px; color: #efe1ad; font-size: 13px; line-height: 1.45; }
+.cz-ask b { color: #fff; }
+.cz-ask-btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.cz-ask:not([hidden]) + .cz-foot { display: none; }
 
 .cz-group { padding: 14px; margin-bottom: 12px; border-radius: 8px; background: #1c1c1c; border: 1px solid #262626; }
 .cz-group h3 { margin: 0 0 10px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #bbb; }
@@ -1467,6 +1478,11 @@ textarea.inline-edit-field { resize: vertical; min-height: 4.5em; line-height: 1
 .edit-bar-short { display: none; }
 .edit-mode .edit-bar { display: inline-flex; }
 .in-player .edit-bar, .cz-open .edit-bar, .ep-open .edit-bar { display: none !important; }
+/* the creator of a gift: the strip is also the way out of edit mode */
+.edit-bar.has-done { pointer-events: auto; gap: 10px; max-width: calc(100vw - 24px); padding: 6px 6px 6px 16px; overflow: visible; }
+.edit-bar.has-done > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.edit-bar-done { flex: none; margin-left: 4px; min-height: 34px; padding: 0 18px; border-radius: 999px; background: #fff; color: #111; font-size: 13px; font-weight: 800; transition: background .15s; }
+.edit-bar-done:hover { background: #e2e2e2; }
 @keyframes ep-pulse { 0% { box-shadow: 0 0 0 0 rgba(229, 9, 20, .7); } 70%, 100% { box-shadow: 0 0 0 8px rgba(229, 9, 20, 0); } }
 
 /* ---------- The edit popup ---------- */
@@ -1798,58 +1814,119 @@ textarea.inline-edit-field { resize: vertical; min-height: 4.5em; line-height: 1
 }
 @media (prefers-reduced-motion: reduce) { .gate-wall, .gate, .gate.is-shake .gate-card { animation: none; } }
 
-/* ---------- the creator's bar on her page ---------- */
+/* ---------- the creator's bar on their page ----------
+   Name + "is it saved?" on the left; Edit · Preview · Share · More on the right.
+   Everything here is for the creator only — a shared link never shows any of it. */
+.is-gift-owner { --ob-h: 48px; }
 .owner-bar {
   position: fixed;
   z-index: 35;
   top: 0;
   left: 0;
   right: 0;
-  height: 40px;
+  height: var(--ob-h, 48px);
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 0 clamp(12px, 3vw, 40px);
+  gap: 12px;
+  padding: 0 clamp(10px, 3vw, 40px);
   background: linear-gradient(90deg, #8f0710, #e50914 55%, #b1060f);
   color: #fff;
   font-size: 13px;
   box-shadow: 0 4px 18px rgba(0, 0, 0, .45);
 }
-.owner-bar-text { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.owner-bar-actions { display: flex; flex: none; gap: 6px; }
-.owner-bar button, .owner-bar a {
-  padding: 5px 11px;
+.ob-id { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; line-height: 1.2; }
+.ob-name { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; font-weight: 700; }
+.ob-save { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-height: 16px; font-size: 11.5px; font-weight: 600; color: rgba(255, 255, 255, .9); white-space: nowrap; }
+.ob-save-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* the little state mark: a tick (saved), a spinner (saving), a "!" (not saved / no internet) */
+.ob-save-ico { position: relative; flex: none; width: 13px; height: 13px; border-radius: 50%; background: var(--ico-bg, #fff); }
+.ob-save-ico::after { content: ""; position: absolute; left: 4.4px; top: 2.1px; width: 3.2px; height: 6.2px; border: solid var(--ico-fg, #b1060f); border-width: 0 1.8px 1.8px 0; transform: rotate(45deg); }
+[data-state="saving"] > .ob-save-ico { background: none; border: 2px solid rgba(255, 255, 255, .35); border-top-color: #fff; animation: gift-spin .8s linear infinite; }
+[data-state="saving"] > .ob-save-ico::after { content: none; }
+[data-state="failed"] > .ob-save-ico, [data-state="offline"] > .ob-save-ico { background: #ffd34d; }
+[data-state="failed"] > .ob-save-ico::after, [data-state="offline"] > .ob-save-ico::after { content: "!"; left: 0; top: 0; width: 13px; height: 13px; border: 0; transform: none; color: #3a2a00; font: 800 10px/13px var(--font); text-align: center; }
+.ob-save[data-state="failed"] { padding: 2px 3px 2px 7px; border-radius: 999px; background: #fff; color: #8f0710; font-weight: 700; cursor: pointer; }
+.ob-retry { position: relative; flex: none; margin-left: 3px; padding: 4px 11px; border-radius: 999px; background: #8f0710; color: #fff; font-size: 11px; font-weight: 800; }
+.ob-retry::after { content: ""; position: absolute; inset: -12px -10px; } /* a finger-sized target */
+.ob-retry:hover { background: #6d050c; }
+.ob-retry[hidden] { display: none; }
+.ob-actions { flex: none; display: flex; align-items: center; gap: 6px; }
+.ob-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 13px;
   border-radius: 999px;
-  background: rgba(0, 0, 0, .28);
+  background: rgba(0, 0, 0, .3);
   color: #fff;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   text-decoration: none;
   white-space: nowrap;
-  transition: background .15s;
+  transition: background .15s, color .15s, transform .15s;
 }
-.owner-bar button:hover, .owner-bar a:hover { background: rgba(0, 0, 0, .5); }
-.is-gift-owner .nf-nav { top: 40px; }
-.is-gift-owner .hero-edit-bar { top: 124px; }
+.ob-btn svg, .ob-menu svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ob-btn:hover { background: rgba(0, 0, 0, .52); }
+.ob-btn:active { transform: scale(.97); }
+.owner-bar a:focus-visible, .owner-bar button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.ob-edit.is-on { background: #141414; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .9); }
+.ob-edit.is-on:hover { background: #000; }
+.ob-share { background: #fff; color: #141414; }
+.ob-share:hover { background: #ececec; }
+.ob-more { position: relative; }
+.ob-more-btn { width: 34px; padding: 0; }
+.ob-more-btn svg { fill: currentColor; stroke: none; }
+.ob-menu {
+  position: absolute;
+  top: calc(100% + 9px);
+  right: 0;
+  width: min(290px, calc(100vw - 20px));
+  padding: 6px;
+  border: 1px solid #333;
+  border-radius: 12px;
+  background: #1b1b1b;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .65);
+  animation: ob-pop .16s ease both;
+}
+.ob-menu[hidden] { display: none; }
+@keyframes ob-pop { from { opacity: 0; transform: translateY(-6px); } }
+.ob-menu a, .ob-menu button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 8px 12px; border-radius: 8px; color: #fff; text-align: left; text-decoration: none; }
+.ob-menu a:hover, .ob-menu button:hover { background: #2a2a2a; }
+.ob-menu svg { width: 18px; height: 18px; color: #bdbdbd; }
+.ob-menu span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ob-menu b { font-size: 13.5px; font-weight: 700; }
+.ob-menu small { font-size: 11.5px; color: #9a9a9a; }
+.ob-menu .ob-menu-preview { display: none; }
+/* the page starts under the creator's bar, laid out exactly as they will see it */
+.is-gift-owner .home, .is-gift-owner .nf-nav { top: var(--ob-h); }
 .in-player .owner-bar, .cz-open .owner-bar { display: none; }
-@media (max-width: 800px) {
-  .owner-bar-sub { display: none; }
-  .owner-bar-actions a[href="my-gifts.html"] { display: none; }
-  .is-gift-owner .hero-edit-bar { top: 106px; }
+/* one way in, not three: the creator's bar replaces the floating Edit / Customize buttons */
+.is-gift-owner .cz-fab, .is-gift-owner .cz-side { display: none !important; }
+@media (max-width: 620px) {
+  .owner-bar { gap: 8px; }
+  .ob-btn { padding: 0 11px; }
+  .ob-preview { display: none; }
+  .ob-menu .ob-menu-preview { display: flex; }
 }
-@media (max-width: 520px) {
-  .owner-bar { gap: 8px; font-size: 12px; }
-  .owner-bar button, .owner-bar a { padding: 5px 8px; font-size: 11px; }
-  .owner-bar-actions a[target] { display: none; }
+@media (max-width: 600px) {
+  .is-gift-owner .nf-notes { top: calc(60px + var(--ob-h)); } /* the bell menu is pinned to the screen here */
 }
+@media (max-width: 400px) {
+  .ob-actions { gap: 5px; }
+  .ob-btn { padding: 0 10px; font-size: 12.5px; }
+  .ob-more-btn { padding: 0; }
+  .ob-save-text { font-size: 0; }
+  .ob-save-text::after { content: attr(data-short); font-size: 11.5px; }
+}
+@media (prefers-reduced-motion: reduce) { .ob-menu { animation: none; } .ob-btn { transition: none; } }
 
 /* =====================================================================
    SHARE — link + QR code popup (creator), and the view-only shared page
    ===================================================================== */
 .is-viewer .cz-fab, .is-viewer .cz-side, .is-viewer #cz, .is-viewer .gift-add-fab,
 .is-viewer .row-tools, .is-viewer .tile-del, .is-viewer .hero-edit-bar, .is-viewer .edit-bar { display: none !important; }
-.owner-bar .ob-share { background: var(--red); border-color: var(--red); }
-.owner-bar .ob-share:hover { background: #f6121d; }
 .share-modal {
   position: fixed; inset: 0; z-index: 400; display: flex; align-items: center; justify-content: center;
   padding: 16px; background: rgba(0, 0, 0, .78); backdrop-filter: blur(4px); animation: shareIn .2s ease;
@@ -1882,6 +1959,31 @@ textarea.inline-edit-field { resize: vertical; min-height: 4.5em; line-height: 1
 .share-warn a { color: #fff; }
 .share-note { min-height: 1em; margin: 12px 0 0; color: #46d369; font-size: 12.5px; }
 @media (max-width: 420px) { .share-card { padding: 22px 16px 16px; } .share-card h2 { font-size: 18px; } }
+/* the creator's share box: "is it saved?", two links (the page / friends' photos), big buttons */
+.share-save { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 0 14px; padding: 8px 12px; border-radius: 8px; background: rgba(70, 211, 105, .1); color: #8fe3a4; font-size: 12.5px; line-height: 1.4; text-align: left; --ico-bg: #46d369; --ico-fg: #0c2413; }
+.share-save[data-state="saving"] { background: rgba(255, 255, 255, .07); color: #d0d0d0; }
+.share-save[data-state="failed"], .share-save[data-state="offline"] { background: rgba(255, 211, 77, .12); color: #ffe08a; }
+.share-save button { flex: none; padding: 5px 13px; border-radius: 999px; background: #ffd34d; color: #2b2000; font-size: 12px; font-weight: 800; }
+.share-save button[hidden] { display: none; }
+.share-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 0 0 16px; padding: 4px; border: 1px solid #2a2a2a; border-radius: 10px; background: #0f0f0f; }
+.share-tabs button { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 42px; padding: 6px 8px; border-radius: 7px; color: #a9a9a9; font-size: 13px; font-weight: 700; line-height: 1.2; transition: background .15s, color .15s; }
+.share-tabs button:hover { color: #fff; }
+.share-tabs button.is-on { background: #2e2e2e; color: #fff; }
+.share-tabs svg, .share-grid svg, .share-try svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.share-card-v2 .share-qr { margin-bottom: 12px; }
+.share-card-v2 .share-sub { margin: 0 0 14px; font-size: 13px; }
+.share-card-v2 .share-link button { min-width: 96px; }
+.share-grid { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.share-grid a, .share-grid button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-height: 60px; padding: 8px 6px; border: 1px solid #3a3a3a; border-radius: 8px; background: transparent; color: #fff; font-size: 12.5px; font-weight: 700; text-decoration: none; transition: border-color .15s, background .15s; }
+.share-grid a:hover, .share-grid button:hover { border-color: #fff; }
+.share-grid [hidden] { display: none; }
+.share-grid svg { width: 20px; height: 20px; }
+.share-grid .share-wa { border-color: #25d366; background: #25d366; color: #052e16; }
+.share-grid .share-wa:hover { border-color: #3fe07c; background: #3fe07c; }
+.share-try { display: inline-flex; align-items: center; gap: 6px; margin-top: 14px; padding: 4px 2px; color: #fff; font-size: 13px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.share-try svg { width: 14px; height: 14px; }
+.share-modal a:focus-visible, .share-modal button:focus-visible, .share-modal input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@media (max-width: 420px) { .share-tabs button { font-size: 12px; } .share-tabs svg { display: none; } }
 
 /* ---------- Small-screen fixes ---------- */
 /* A shared link: spinner while the page loads */

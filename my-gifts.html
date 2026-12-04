@@ -98,6 +98,8 @@
       setTimeout(() => { btn.textContent = label; }, 2000);
     };
     let gifts = [];
+    // The name on their page now (the creator may have corrected it there), else the one typed at the start.
+    const nameOf = (g) => String((g.name && g.config && typeof g.config.name === 'string' && g.config.name.trim()) || g.name || '');
 
     function card(g) {
       const expired = !g.paid && GiftStore.isExpired(g.createdAt);
@@ -105,12 +107,12 @@
         g.paid ? '<span class="badge paid">Kept forever</span>' : `<span class="badge trial">${expired ? 'Trial expired' : 'Free trial · ' + esc(GiftStore.fmtLeft(g.createdAt))}</span>`,
         g.hasPassword ? '<span class="badge warn">🔒 Has an old password</span>' : '<span class="badge lock">🔓 Opens with the link</span>',
       ].join('');
-      const view = GiftStore.viewLinkFor(g.slug);
+      const view = GiftStore.viewLinkFor(g.slug), name = nameOf(g);
       return `<div class="card" data-slug="${esc(g.slug)}">
-        <div class="card-top"><h2>${g.name ? `For ${esc(g.name)}` : 'Untitled gift'}</h2><div class="badges">${badges}</div></div>
+        <div class="card-top"><h2>${name ? `For ${esc(name)}` : 'Untitled gift'}</h2><div class="badges">${badges}</div></div>
         <p class="meta">Created ${esc(new Date(g.createdAt).toLocaleDateString())}${g.paidAt ? ' · paid ' + esc(new Date(g.paidAt).toLocaleDateString()) : ''}</p>
         <div class="actions">
-          <a class="primary needs-edit" href="${esc(view)}">✎ Customize their page</a>
+          <a class="primary needs-edit" href="${esc(view)}&amp;edit=1">✎ Customize their page</a>
           <a href="${esc(view)}&amp;preview=1" target="_blank" rel="noopener">👁 See it as them</a>
           <button type="button" data-act="share">📤 Share link &amp; QR</button>
           ${g.hasPassword ? '<button type="button" data-act="remove-pw">🔓 Remove password</button>' : ''}
@@ -136,17 +138,17 @@
       if (act === 'share') {
         panel.hidden = !panel.hidden;
         if (panel.hidden) return;
-        const view = GiftStore.viewLinkFor(g.slug);
-        const text = GiftStore.shareMessage(g);
+        const view = GiftStore.viewLinkFor(g.slug), name = nameOf(g), fileName = name.replace(/[^\w-]+/g, '');
+        const text = GiftStore.shareMessage({ ...g, name });
         panel.dataset.text = text;
         panel.dataset.link = view;
-        panel.innerHTML = `<label>Scan to open ${g.name ? esc(g.name) + '’s' : 'their'} page</label>
+        panel.innerHTML = `<label>Scan to open ${name ? esc(name) + '’s' : 'their'} page</label>
           <div class="qr-box" data-qr></div>
           <div class="row"><input readonly value="${esc(view)}" aria-label="Their page link"><button type="button" data-act="copy-link">🔗 Copy link</button></div>
           <div class="share">${esc(text)}</div>
           <div class="actions"><a class="wa" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">📲 Send on WhatsApp</a>
             <button type="button" data-act="copy-msg">📋 Copy message</button>
-            <a href="#" data-qr-dl download="birthday-qr${g.name ? '-' + esc(g.name.replace(/[^\w-]+/g, '')) : ''}.png">⬇ Download QR</a></div>
+            <a href="#" data-qr-dl download="birthday-qr${fileName ? '-' + esc(fileName) : ''}.png">⬇ Download QR</a></div>
           <p class="msg" style="color:#8c8c8c">No password needed: the page opens with the intro, and they never see the edit buttons.${g.hasPassword ? ' (This older gift still has a password — press “Remove password” above.)' : ''}</p>`;
         const box = $('[data-qr]', panel), dl = $('[data-qr-dl]', panel);
         if (!GiftStore.drawQR(box, view, 200)) dl.style.display = 'none';
@@ -159,7 +161,7 @@
         b.disabled = true; b.textContent = 'Removing…';
         try {
           const fresh = await GiftStore.setGiftPassword(g.slug, '');
-          Object.assign(g, fresh || {}, { hasPassword: false });
+          Object.assign(g, fresh || {}, { hasPassword: false, config: (fresh && fresh.config) || g.config });
           paint();
           say(list.querySelector(`[data-slug="${CSS.escape(g.slug)}"]`), 'Password removed ✓ — the link now opens straight away.', true);
         } catch (err) { say(el, err.message || 'Could not remove the password.', false); b.disabled = false; b.textContent = '🔓 Remove password'; }
