@@ -3421,7 +3421,11 @@ function ensureEditBar() {
 }
 // "Done": the creator is asked to save, then the link + QR code to send opens straight away.
 function finishEditing() {
-  if (!(giftCtx && giftCtx.owner)) { setEditMode(false); return; }
+  if (!(giftCtx && giftCtx.owner)) {
+    if (window.Publish && Publish.isDraft()) { Publish.start(); return; } // a draft: sign in → save → pay → share
+    setEditMode(false);
+    return;
+  }
   if (document.getElementById('finish-modal')) return;
   const box = document.createElement('div');
   box.className = 'share-modal';
@@ -3441,7 +3445,7 @@ function finishEditing() {
     b.disabled = true; b.textContent = 'Saving…';
     let ok = false;
     try { ok = await persistCfgNow(); } catch (err) { ok = false; }
-    if (ok) { close(); openShare('page'); }
+    if (ok) { close(); if (!(window.Publish && Publish.afterSave())) openShare('page'); } // unpaid → pay first, then share
     else {
       b.disabled = false; b.textContent = 'Try again';
       box.querySelector('#finish-note').textContent = saveFailText();
@@ -3895,7 +3899,7 @@ function closeShare() {
 /* ---------- A brand-new gift + a page already made on this device ("Skip" first) ----------
    Offers once to copy that page into the gift: its own photos/videos/songs go up to the
    gift, so the person it's for sees exactly what was made here. */
-async function copyLocalPageIntoGift(localCfg) {
+async function copyLocalPageIntoGift(localCfg, onProgress) {
   const next = clone(localCfg);
   const refs = [...collectRefs(next)];
   const map = new Map();
@@ -3905,6 +3909,7 @@ async function copyLocalPageIntoGift(localCfg) {
   try {
     for (let i = 0; i < refs.length; i++) {
       showEditHint(`Copying your page… ${i + 1} of ${refs.length} files`);
+      if (onProgress) onProgress(i + 1);
       const m = media.get(refs[i]);
       try {
         if (!m) throw new Error('missing');
@@ -4000,6 +4005,7 @@ async function tryGiftMode() {
       document.body.classList.add('is-gift', 'is-viewer');
       document.body.classList.remove('edit-mode');
     }
+    if (window.Publish) Publish.paintWatermark(); // PREVIEW stays on until the gift is paid
     return false;
   } catch (e) {
     showGiftScreen('Something went wrong', e.message || 'Could not load this gift right now.', true);
@@ -4039,7 +4045,10 @@ function setupLogout() {
   const wantsEdit = new URLSearchParams(location.search).has('edit') && (!giftCtx || giftCtx.owner);
   // A shared link always plays from the very beginning: the logo intro, then Who's watching?
   if (isViewer()) startIntro();
-  else if (wantsEdit) { openHome(false); setEditMode(true); }
+  else if (wantsEdit) {
+    if (!giftCtx && window.Publish) Publish.mount(); // a draft: PREVIEW watermark + Save & publish
+    openHome(false); setEditMode(true);
+  }
   else if (cfg.startScreen === 'home') openHome(false);
   else if (cfg.startScreen === 'profiles') showProfiles();
   else startIntro();

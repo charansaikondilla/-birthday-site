@@ -36,10 +36,11 @@
 .pay-msg{min-height:18px;margin:8px 0 0;font-size:13px;color:#ffb4b8}.pay-msg.ok{color:#46d369}`;
     document.head.appendChild(st);
   }
-  function open(gift, onPaid) {
+  function open(gift, onPaid, onClose) {
     if (!gift || document.getElementById('pay-modal')) return;
     style();
-    let plan = '7d', busy = false;
+    let plan = '7d', busy = false, paid = false;
+    try { const want = sessionStorage.getItem('pub-plan'); if (PLANS.some((x) => x.key === want)) plan = want; } catch (e) { /* private mode */ }
     const back = document.createElement('div');
     back.className = 'pay-back'; back.id = 'pay-modal';
     back.setAttribute('role', 'dialog'); back.setAttribute('aria-modal', 'true'); back.setAttribute('aria-label', 'Choose a plan');
@@ -51,7 +52,7 @@
     document.body.appendChild(back);
     const $ = (s) => back.querySelector(s), msg = (t, ok) => { $('#pay-msg').textContent = t; $('#pay-msg').className = 'pay-msg' + (ok ? ' ok' : ''); };
     const label = () => { const p = PLANS.find((x) => x.key === plan); $('#pay-go').textContent = `Pay ${p.price}`; };
-    const close = () => { window.removeEventListener('keydown', onKey, true); back.remove(); };
+    const close = () => { window.removeEventListener('keydown', onKey, true); back.remove(); if (!paid && onClose) onClose(); };
     const onKey = (e) => { if (e.key === 'Escape' && !busy) { e.stopPropagation(); close(); } };
     window.addEventListener('keydown', onKey, true);
     label();
@@ -73,6 +74,7 @@
             msg('Confirming your payment…');
             try {
               const g = await GiftStore.verifyPay(gift.slug, r);
+              paid = true;
               msg('Paid ✓ — your page is online.', true);
               setTimeout(() => { close(); if (onPaid) onPaid(g); }, 900);
             } catch (err) {

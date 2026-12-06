@@ -16,7 +16,7 @@ window.SITE = {
   },
 
   links: {
-    create: 'gift-create.html',
+    create: 'netflix.html?edit=1', // straight into the real page: customise → Save & publish → sign in → pay → share
     sample: 'netflix.html',
     signIn: 'login.html',
     myGifts: 'my-gifts.html',
