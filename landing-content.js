@@ -407,7 +407,7 @@ window.SITE = {
     eyebrow: 'Pricing',
     title: 'Pick how long <em>the show runs.</em>',
     lead: 'One birthday page, three ways to keep it online.',
-    paymentsLive: false,
+    paymentsLive: true,
     freeNote: 'Checkout is not open yet — today every gift is free for {days} days.',
     freeCta: 'Start free today',
     sameNote: 'Every plan is the same full birthday page. The only difference is how long it stays online.',

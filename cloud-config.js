@@ -12,7 +12,7 @@ window.CLOUD = {
 
   // Which version of worker/src/index.js is deployed at WORKER_URL. 1 = the older one: email
   // sign-in and editing a gift's page stay hidden. 3 = the current one.
-  WORKER_VERSION: 3,
+  WORKER_VERSION: 4,
 
   // Optional: a Stripe "Payment Link" (Stripe Dashboard → Payment Links → +New,
   // no code needed). Paste the checkout URL it gives you. Leave blank to show
