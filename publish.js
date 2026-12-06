@@ -11,7 +11,7 @@
   const store = () => (typeof GiftStore !== 'undefined' ? GiftStore : null);
   const ctx = () => { try { return giftCtx; } catch (e) { return null; } }; // script.js's `let giftCtx`
   let busy = false;
-  const track = (event, extra) => { try { (window.dataLayer = window.dataLayer || []).push(Object.assign({ event }, extra || {})); } catch (e) { /* tracking must never break the page */ } };
+  const track = (event, extra) => { try { (window.dataLayer = window.dataLayer || []).push(Object.assign({ event }, extra || {})); if (typeof gtag === 'function') gtag('event', event, extra || {}); } catch (e) { /* tracking must never break the page */ } };
   const PRICE = { '24h': 199, '7d': 399, unlimited: 599 };
   let made = null; // the gift created by this visit — a retry reuses it instead of making a second one
 
