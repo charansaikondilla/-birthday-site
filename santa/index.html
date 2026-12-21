@@ -36,6 +36,13 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .tw{animation:tw 1.3s ease-in-out infinite alternate}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-T4HR7TKV');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-WVXYVNLR1R"></script>
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-WVXYVNLR1R');</script>
+<script src="../cloud-config.js"></script>
+<script src="../gift-store.js"></script>
+<script src="../vendor/qrcode.min.js" defer></script>
+<script src="publish.js" defer></script>
 </head>
 <body>
 
@@ -670,6 +677,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 </div>
 <div id="make" hidden>
   <form id="makeF" autocomplete="off">
+    <div id="acct" hidden></div>
     <p class="post">North Pole · gift desk</p>
     <h1>Make a Christmas surprise</h1>
     <p class="note">Choose one, two, or three gifts, write your letter, and preview Santa's delivery.</p>
@@ -682,7 +690,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
       <div class="pick"><label class="up" for="fPhoto">Choose a photo</label><input id="fPhoto" type="file" accept="image/*" aria-labelledby="photoLab">
         <figure class="photo mini" id="pvBox" hidden><div class="pic"><img id="pvImg" alt="Your photo in the old print style"><span class="date" id="pvDate"></span></div></figure>
         <button id="noPic" class="again" type="button" hidden>Remove</button></div>
-      <p class="note" id="photoNote">It comes out of a 90s Polaroid and slowly develops. It stays on this device.</p>
+      <p class="note" id="photoNote">It comes out of a 90s Polaroid and slowly develops. It is stored safely in the cloud when you publish.</p>
     </div>
     <fieldset><legend>How many gifts should Santa bring?</legend>
       <div class="chips count-chips"><label><input type="radio" name="giftCount" value="1"><span>1 gift</span></label><label><input type="radio" name="giftCount" value="2"><span>2 gifts</span></label><label><input type="radio" name="giftCount" value="3" checked><span>3 gifts</span></label></div>
@@ -695,15 +703,12 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
     </div>
     <label class="fld"><span>Your letter <i>(optional)</i></span><textarea id="fMsg" maxlength="1200" rows="5" placeholder="Write your own Christmas letter, or leave this empty for Santa’s default letter"></textarea></label>
     <button id="play" class="pill" type="submit">Play the surprise</button>
-    <button id="share" class="again" type="button">Get it ready to send</button>
-    <div id="shareBox" hidden>
-      <div id="linkRow"><p class="note">This link carries the names, gift ideas, and message. To include photos, download the gift file below.</p>
-        <div class="row"><input id="linkOut" type="text" readonly aria-label="Link to send"><button id="copy" class="pill sm" type="button">Copy</button></div></div>
-      <p class="note" id="linkOff" hidden>A link to send works once this page is on your own website.</p>
-      <div id="dlRow"><p class="note">Or save the whole gift as one file, photo included:</p>
-      <button id="dl" class="pill sm" type="button">Download the gift file</button></div>
-      <p class="note" id="dlOff" hidden>Saving the gift as a file works when you open this page on its own: from your website or from the HTML file.</p>
-      <p class="note" id="shareMsg" aria-live="polite"></p>
+    <div id="pubBox">
+      <p class="pp"><span>Send it for real</span><b>₹199</b></p>
+      <ul><li>Online for good · one price, no monthly fee</li><li>A link and a QR code to send</li><li>Your photos stored safely on Cloudflare</li></ul>
+      <p class="sp-err" id="pubNote" role="alert" hidden></p>
+      <button id="publish" class="pill" type="button">Publish &amp; pay ₹199</button>
+      <p class="note" style="margin:8px 0 0">You will sign in, pay securely with UPI, card or net banking, and get your link. Playing the surprise above is always free.</p>
     </div>
   </form>
 </div>
@@ -734,10 +739,12 @@ const clean = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f<>]/g,
 const cleanMsg = v => String(v == null ? '' : v).replace(/[\u0000-\u0009\u000b-\u001f<>]/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, 1200);
 const giftCount = g => [1, 2, 3].includes(Number(g && g.c)) ? Number(g.c) : 3;
 const giftWord = n => n === 1 ? 'gift' : 'gifts';
-const norm = g => ({n: clean(g && g.n, 24), f: clean(g && g.f, 24), w: g && g.w === 'he' ? 'he' : 'she', c: giftCount(g), m: cleanMsg(g && g.m), gs: [0, 1, 2].map(i => clean(g && g.gs && g.gs[i], 40)), gp: [0, 1, 2].map(i => g && g.gp && typeof g.gp[i] === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(g.gp[i]) ? g.gp[i] : ''), p: g && typeof g.p === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(g.p) ? g.p : ''});
+const okPic = u => typeof u === 'string' && (/^data:image\/(jpeg|png|webp);base64,/.test(u) || /^https:\/\/[\w.\-]+\/[\w.\-\/%~]+$/.test(u));
+const norm = g => ({n: clean(g && g.n, 24), f: clean(g && g.f, 24), w: g && g.w === 'he' ? 'he' : 'she', c: giftCount(g), m: cleanMsg(g && g.m), gs: [0, 1, 2].map(i => clean(g && g.gs && g.gs[i], 40)), gp: [0, 1, 2].map(i => g && g.gp && okPic(g.gp[i]) ? g.gp[i] : ''), p: g && okPic(g.p) ? g.p : ''});
 const enc = o => btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const dec = t => JSON.parse(decodeURIComponent(escape(atob(t.replace(/-/g, '+').replace(/_/g, '/')))));
-let GF = norm(null), maker = true;          // maker: the person setting the gift up is looking at the page
+const SLUG = (() => { try { return new URLSearchParams(location.search).get('gift') || ''; } catch (e) { return ''; } })();
+let GF = norm(null), maker = !SLUG;          // maker: the person setting the gift up is looking at the page
 try { if (window.GIFT) { GF = norm(window.GIFT); maker = false; } else { const m = /[#&]g=([\w-]+)/.exec(location.hash); if (m) { GF = norm(dec(m[1])); maker = false; } } } catch (e) {}
 const wrap2 = t => { if (t.length <= 24 || t.includes('\n')) return t; const mid = t.length / 2; let best = -1;
   for (let i = 0; i < t.length; i++) if (t[i] === ' ' && (best < 0 || Math.abs(i - mid) < Math.abs(best - mid))) best = i; return best < 0 ? t : t.slice(0, best) + '\n' + t.slice(best + 1); };
@@ -1384,11 +1391,11 @@ $('#turn').addEventListener('click', () => { chime([1318.5, 1760], .08); side(fa
 $('#flipBack').addEventListener('click', () => side(true));
 
 /* ---------- the gift desk: names, he or she, a photo, a message ---------- */
-const make = $('#make'), fName = $('#fName'), fFrom = $('#fFrom'), fMsg = $('#fMsg'), fPhoto = $('#fPhoto'), shareMsg = $('#shareMsg');
+const make = $('#make'), fName = $('#fName'), fFrom = $('#fFrom'), fMsg = $('#fMsg'), fPhoto = $('#fPhoto');
 const KEY = 'santa-gift-v1', whoNow = () => (document.querySelector('input[name=who]:checked') || {}).value === 'he' ? 'he' : 'she';
 const countNow = () => Number((document.querySelector('input[name=giftCount]:checked') || {}).value) || 3;
 function showCountFields(){ const c = countNow(); document.querySelectorAll('.grow').forEach((row, i) => { row.hidden = i >= c; }); $('#giftFieldsTitle').firstChild.textContent = `Santa’s ${c} ${giftWord(c)} `; }
-document.querySelectorAll('input[name=giftCount]').forEach(r => r.addEventListener('change', () => { showCountFields(); $('#shareBox').hidden = true; }));
+document.querySelectorAll('input[name=giftCount]').forEach(r => r.addEventListener('change', () => { showCountFields(); }));
 function readForm(){ GF = norm({n: fName.value, f: fFrom.value, w: whoNow(), c: countNow(), m: fMsg.value, gs: [...document.querySelectorAll('.fgs')].map(e => e.value), gp: GF.gp, p: GF.p}); try { localStorage.setItem(KEY, JSON.stringify(GF)); } catch (e) { try { localStorage.setItem(KEY, JSON.stringify({...GF, p: '', gp: ['', '', '']})); } catch (e2) {} } applyGift(); }
 function fillForm(){ fName.value = GF.n; fFrom.value = GF.f; fMsg.value = GF.m; document.querySelectorAll('.fgs').forEach((e, i) => { e.value = GF.gs[i] || ''; }); document.querySelector(`input[name=giftCount][value="${GF.c}"]`).checked = true; showCountFields(); showGp(); document.querySelector(`input[name=who][value=${GF.w}]`).checked = true; whoLabel(); showPv(); }
 function whoLabel(){ const he = whoNow() === 'he'; $('#nameLab').textContent = he ? 'His name' : 'Her name'; $('#photoLab').firstChild.textContent = he ? 'A photo of him ' : 'A photo of her '; fName.placeholder = he ? 'Arjun' : 'Ananya'; fFrom.placeholder = he ? 'Ananya' : 'Arjun'; }
@@ -1412,28 +1419,18 @@ document.querySelectorAll('.fgp').forEach((inp, i) => inp.addEventListener('chan
   im.onerror = () => { URL.revokeObjectURL(url); inp.value = ''; }; im.src = url; }));
 $('#noPic').addEventListener('click', () => { GF.p = ''; showPv(); });
 $('#makeF').addEventListener('submit', e => { e.preventDefault(); readForm(); make.hidden = true; start(); });
-const framed = (() => { try { return window.top !== window.self; } catch (e) { return true; } })(), hosted = /^https?:$/.test(location.protocol) && !framed;
-$('#share').addEventListener('click', () => { readForm(); $('#shareBox').hidden = false; shareMsg.textContent = '';
-  $('#linkRow').hidden = !hosted; $('#linkOff').hidden = hosted; $('#dlRow').hidden = framed; $('#dlOff').hidden = !framed;
-  if (hosted) $('#linkOut').value = location.href.split('#')[0] + '#g=' + enc({n: GF.n, f: GF.f, w: GF.w, c: GF.c, m: GF.m, gs: GF.gs.slice(0, GF.c)});
-  $('#shareBox').scrollIntoView({block: 'nearest', behavior: reduce ? 'auto' : 'smooth'}); });
-$('#copy').addEventListener('click', async () => { const o = $('#linkOut'); let ok = false;
-  try { await navigator.clipboard.writeText(o.value); ok = true; } catch (e) { try { o.focus(); o.select(); ok = document.execCommand('copy'); } catch (e2) {} }
-  shareMsg.textContent = ok ? 'Link copied. Paste it in your message.' : 'Press and hold the link to copy it.'; });
-$('#dl').addEventListener('click', async () => { readForm(); shareMsg.textContent = 'Preparing the file…';
-  try { let html = SRC; const b64 = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(b); });
-    for (const f of ['bg_wide.jpg', 'treemap.png']) if (html.includes('"' + f + '"')) { const r = await fetch(f); if (!r.ok) throw 0; const d = await b64(await r.blob()); html = html.split('"' + f + '"').join('"' + d + '"'); }
-    const tag = '<script src="mc-tween.js"><\/script>'; if (html.includes(tag)) { const r = await fetch('mc-tween.js'); if (!r.ok) throw 0; const js = await r.text(); html = html.replace(tag, () => '<script>' + js + '<\/script>'); }
-    const slot = '<script id="giftData">window.GIFT=null<\/script>'; if (!html.includes(slot)) throw 0;
-    const exportGift = {...GF, gs: GF.gs.slice(0, GF.c), gp: GF.gp.slice(0, GF.c)};
-    html = html.replace(slot, () => '<script id="giftData">window.GIFT=' + JSON.stringify(exportGift).replace(/</g, '\\u003c') + '<\/script>');
-    const a = document.createElement('a'), u = URL.createObjectURL(new Blob([html], {type: 'text/html'}));
-    a.href = u; a.download = 'santa-for-' + ((GF.n || 'my-love').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'my-love') + '.html'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 20000);
-    shareMsg.textContent = 'Saved. Send that file, or put it on your website and send its link.'; }
-  catch (e) { shareMsg.textContent = 'The file could not be made here. Open this page from your website and try again.'; } });
+window.SantaApp = {read() { readForm(); return {...GF, gs: GF.gs.slice(), gp: GF.gp.slice()}; }};
+$('#publish').addEventListener('click', () => { if (window.SantaPublish) window.SantaPublish.start(); else { const n = $('#pubNote'); n.textContent = 'Publishing could not load — please refresh the page and try again.'; n.hidden = false; } });
 $('#edit').addEventListener('click', () => { reset(); gen++; clearTimeout(tuneTimer); if (tuneG && ac) { try { tuneG.gain.setValueAtTime(0, ac.currentTime); } catch (e) {} } tuneKind = ''; vis(ctl, false); make.hidden = false; fillForm(); make.scrollTop = 0; });
 if (maker) { try { const sv = JSON.parse(localStorage.getItem(KEY) || 'null'); if (sv) GF = norm(sv); } catch (e) {} intro.hidden = true; make.hidden = false; fillForm(); }
 applyGift();
+if (SLUG) { const go = $('#go'), sub = $('#intro .sub'), goText = go.textContent; go.disabled = true; go.textContent = 'Opening your gift…';
+  const fail = (t, d) => { $('#inH').textContent = t; go.hidden = true; sub.textContent = d; };
+  (async () => { try { if (typeof GiftStore === 'undefined' || GiftStore.mode !== 'cloud') throw 0; const r = await GiftStore.loadGift(SLUG);
+      if (!r || r.locked) return fail('This gift was not found', 'The link may be wrong, or the gift is no longer online.');
+      if (!r.gift.paid) return fail('This gift is not published yet', 'Ask the person who made it to finish publishing.');
+      const c = r.gift.config; if (!c || c.kind !== 'santa') return fail('This gift was not found', 'The link may be wrong, or the gift is no longer online.');
+      GF = norm(c); applyGift(); go.disabled = false; go.textContent = goText; } catch (e) { fail('We could not open this gift', 'Check your internet connection and refresh the page.'); } })(); }
 layout(); requestAnimationFrame(frame);
 const settled = im => new Promise(r => { if (im.complete) r(); else { im.addEventListener('load', r, {once: true}); im.addEventListener('error', r, {once: true}); } });
 Promise.all([settled(bg), settled(tmImg)]).then(() => { if (bg.naturalWidth) initGL(); stage.classList.remove('boot'); });

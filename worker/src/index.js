@@ -22,7 +22,7 @@
    ===================================================================== */
 
 const API_VERSION = 4; // 4 = Razorpay plans
-const PLANS = { '24h': { paise: 19900, ms: 86400000 }, '7d': { paise: 39900, ms: 7 * 86400000 }, unlimited: { paise: 59900, ms: 0 } }; // 3 = email + password accounts, password-free gift links
+const PLANS = { '24h': { paise: 19900, ms: 86400000 }, '7d': { paise: 39900, ms: 7 * 86400000 }, unlimited: { paise: 59900, ms: 0 }, santa: { paise: 19900, ms: 0 } }; // santa = the Santa gift page: ₹199, online for good // 3 = email + password accounts, password-free gift links
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE,OPTIONS',
