@@ -27,6 +27,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .pill{position:relative;overflow:hidden}
 .pill::after{content:"";position:absolute;top:0;bottom:0;left:-60%;width:40%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.75),transparent);animation:sheen 3.2s ease-in-out infinite}
 @keyframes sheen{0%,55%{left:-60%}100%{left:130%}}
+#skip{display:none!important}
 .ghost{border:1.5px solid rgba(255,255,255,.55);border-radius:999px;min-height:44px;padding:0 16px;font-weight:700;font-size:.9rem;background:rgba(2,10,38,.6);color:#fff}
 @keyframes tw{from{opacity:1}to{opacity:.3}}
 #bubbleIn{transform-box:fill-box;transform-origin:50% 100%}
@@ -658,7 +659,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
   <p id="cap" aria-live="polite"></p>
   <div id="ctl" style="display:none">
     <button id="snd" class="ghost" type="button" aria-pressed="true">Sound on</button>
-    <button id="skip" class="ghost" type="button">Skip</button>
+    <button id="skip" class="ghost" type="button" tabindex="-1" aria-hidden="true" hidden>Skip</button>
   </div>
 </div>
 <div id="intro">
