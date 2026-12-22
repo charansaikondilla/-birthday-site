@@ -230,10 +230,16 @@
     m.set(`<h2>It is live! 🎄</h2><p class="sp-ok">Payment done ✓ — your gift is online.</p>${steps(4)}
       <div class="sp-qr" id="sp-qr" aria-label="QR code for your gift link"></div>
       <div class="sp-row"><input id="sp-link" type="text" readonly aria-label="Your gift link" value="${esc(link)}"><button type="button" class="sp-go" id="sp-copy">Copy</button></div>
-      <div class="sp-2"><a id="sp-wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(text)}">WhatsApp</a><a href="${esc(link)}" target="_blank" rel="noopener">Open it</a></div>
+      <div class="sp-2"><a id="sp-wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(text)}">WhatsApp</a><a href="${esc(link)}" target="_blank" rel="noopener">Open it</a><button type="button" id="sp-dlqr">Download QR</button><button type="button" id="sp-mine">My gifts</button></div>
       <p class="sp-sub" style="margin:12px 0 0" id="sp-msg" aria-live="polite">Send the link or show the QR code. They just tap and watch.</p>`);
     const box = m.el.querySelector('#sp-qr');
     if (!(store() && store().drawQR(box, link, 180))) box.hidden = true;
+    m.el.querySelector('#sp-dlqr').addEventListener('click', () => {
+      const img = store().qrImage(box), msg = m.el.querySelector('#sp-msg');
+      if (!img) { msg.textContent = 'Take a screenshot of the QR code, or send the link.'; return; }
+      const a = document.createElement('a'); a.href = img; a.download = 'santa-gift-qr.png'; document.body.appendChild(a); a.click(); a.remove();
+    });
+    m.el.querySelector('#sp-mine').addEventListener('click', () => myGifts(m));
     m.el.querySelector('#sp-copy').addEventListener('click', async () => {
       const o = m.el.querySelector('#sp-link'); let ok = false;
       try { await navigator.clipboard.writeText(o.value); ok = true; } catch (e) { try { o.select(); ok = document.execCommand('copy'); } catch (e2) { /* ignore */ } }
@@ -287,6 +293,23 @@
     } finally { busy = false; }
   }
 
+  /* ------------------------------ my gifts: the link and QR any time ------------------------------ */
+  async function myGifts(m) {
+    m = m || modal(); m.lock(false);
+    m.set('<h2>My gifts</h2><p class="sp-sub">Loading…</p>');
+    let list = [];
+    try { list = (await store().listMyGifts()).filter((x) => x.config && x.config.kind === 'santa'); }
+    catch (e) { m.set('<h2>My gifts</h2><p class="sp-err">' + esc(e.message || 'Could not load your gifts.') + '</p>'); return; }
+    if (!list.length) { m.set('<h2>My gifts</h2><p class="sp-sub">You have not made a gift yet. Fill in the form and press Publish.</p>'); return; }
+    m.set('<h2>My gifts</h2><p class="sp-sub">Tap a paid gift to get its link and QR code again.</p>' + list.map((x, i) =>
+      '<button type="button" class="sp-go" style="margin:0 0 8px;background:' + (x.paid ? 'linear-gradient(#ff7d95,#e0264a)' : '#c9a5ad') + '" data-i="' + i + '">' + esc(x.name || 'Gift') + ' · ' + (x.paid ? 'live ✓' : 'not paid yet') + '</button>').join(''));
+    m.el.querySelectorAll('[data-i]').forEach((b) => b.addEventListener('click', () => {
+      const x = list[Number(b.dataset.i)];
+      if (x.paid) share(m, x, { n: x.name || '' });
+      else { m.close(); const n = document.getElementById('pubNote'); if (n) { n.textContent = 'That gift is not paid yet. Press Publish to finish it.'; n.hidden = false; } }
+    }));
+  }
+
   /* ------------------------------ the little account chip ------------------------------ */
   function account() {
     css();
@@ -296,7 +319,8 @@
     if (!S || S.mode !== 'cloud') { box.hidden = true; return; }
     box.hidden = false;
     if (s) {
-      box.innerHTML = `<span>Signed in as ${esc(s.name || s.email || 'you')}</span><button type="button" id="acct-out">Sign out</button>`;
+      box.innerHTML = `<span>Signed in as ${esc(s.name || s.email || 'you')}</span><button type="button" id="acct-mine">My gifts</button><button type="button" id="acct-out">Sign out</button>`;
+      box.querySelector('#acct-mine').addEventListener('click', () => { if (!document.getElementById('sp-modal')) myGifts(); });
       box.querySelector('#acct-out').addEventListener('click', () => { S.Auth.signOut(); account(); });
     } else {
       box.innerHTML = '<button type="button" id="acct-in">Sign in</button>';
