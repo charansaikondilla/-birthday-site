@@ -28,6 +28,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .pill::after{content:"";position:absolute;top:0;bottom:0;left:-60%;width:40%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.75),transparent);animation:sheen 3.2s ease-in-out infinite}
 @keyframes sheen{0%,55%{left:-60%}100%{left:130%}}
 #skip{display:none!important}
+body.viewer #make,body.viewer #pubBox,body.viewer #acct,body.viewer #edit,body.viewer #sp-modal{display:none!important}
 .ghost{border:1.5px solid rgba(255,255,255,.55);border-radius:999px;min-height:44px;padding:0 16px;font-weight:700;font-size:.9rem;background:rgba(2,10,38,.6);color:#fff}
 @keyframes tw{from{opacity:1}to{opacity:.3}}
 #bubbleIn{transform-box:fill-box;transform-origin:50% 100%}
@@ -744,8 +745,9 @@ const norm = g => ({n: clean(g && g.n, 24), f: clean(g && g.f, 24), w: g && g.w 
 const enc = o => btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const dec = t => JSON.parse(decodeURIComponent(escape(atob(t.replace(/-/g, '+').replace(/_/g, '/')))));
 const SLUG = (() => { try { return new URLSearchParams(location.search).get('gift') || ''; } catch (e) { return ''; } })();
-let GF = norm(null), maker = !SLUG;          // maker: the person setting the gift up is looking at the page
-try { if (window.GIFT) { GF = norm(window.GIFT); maker = false; } else { const m = /[#&]g=([\w-]+)/.exec(location.hash); if (m) { GF = norm(dec(m[1])); maker = false; } } } catch (e) {}
+let GF = norm(null), maker = !SLUG;
+if (SLUG) document.body.classList.add('viewer');          // maker: the person setting the gift up is looking at the page
+try { if (window.GIFT) { GF = norm(window.GIFT); maker = false; document.body.classList.add('viewer'); } else { const m = /[#&]g=([\w-]+)/.exec(location.hash); if (m) { GF = norm(dec(m[1])); maker = false; document.body.classList.add('viewer'); } } } catch (e) {}
 const wrap2 = t => { if (t.length <= 24 || t.includes('\n')) return t; const mid = t.length / 2; let best = -1;
   for (let i = 0; i < t.length; i++) if (t[i] === ' ' && (best < 0 || Math.abs(i - mid) < Math.abs(best - mid))) best = i; return best < 0 ? t : t.slice(0, best) + '\n' + t.slice(best + 1); };
 const LINES = () => { const w = WHO[GF.w]; return {
@@ -1428,7 +1430,7 @@ if (SLUG) { const go = $('#go'), sub = $('#intro .sub'), goText = go.textContent
   const fail = (t, d) => { $('#inH').textContent = t; go.hidden = true; sub.textContent = d; };
   (async () => { try { if (typeof GiftStore === 'undefined' || GiftStore.mode !== 'cloud') throw 0; const r = await GiftStore.loadGift(SLUG);
       if (!r || r.locked) return fail('This gift was not found', 'The link may be wrong, or the gift is no longer online.');
-      if (!r.gift.paid) return fail('This gift is not published yet', 'Ask the person who made it to finish publishing.');
+      if (!r.gift.paid) return fail('This gift is not ready yet', 'Please check back soon, or ask the person who sent it to send the link again.');
       const c = r.gift.config; if (!c || c.kind !== 'santa') return fail('This gift was not found', 'The link may be wrong, or the gift is no longer online.');
       GF = norm(c); applyGift(); go.disabled = false; go.textContent = goText; } catch (e) { fail('We could not open this gift', 'Check your internet connection and refresh the page.'); } })(); }
 layout(); requestAnimationFrame(frame);
